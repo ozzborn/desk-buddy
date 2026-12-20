@@ -1,0 +1,119 @@
+﻿import io
+import os
+import time
+import wave
+import numpy as np
+import requests
+import sounddevice as sd
+import torch
+from faster_whisper import WhisperModel
+from openwakeword.model import Model as WakeModel
+from silero_vad import load_silero_vad
+
+SAMPLE_RATE = 16000
+FRAME_SAMPLES = 1280  # 80ms @ 16kHz for openWakeWord
+WAKE_THRESHOLD = float(os.getenv("WAKE_THRESHOLD", "0.55"))
+SILENCE_SEC = float(os.getenv("SILENCE_SEC", "1.2"))
+MAX_UTT_SEC = float(os.getenv("MAX_UTT_SEC", "15.0"))
+REFRACTORY_SEC = float(os.getenv("REFRACTORY_SEC", "2.0"))
+BACKEND_URL = os.getenv("BUDDY_URL", "http://127.0.0.1:3000")
+WHISPER_MODEL = os.getenv("WHISPER_MODEL", "base.en")
+
+def to_wav_bytes(pcm_int16: np.ndarray) -> bytes:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(SAMPLE_RATE)
+        wf.writeframes(pcm_int16.tobytes())
+    return buf.getvalue()
+
+def is_buddy_speaking() -> bool:
+    try:
+        r = requests.get(f"{BACKEND_URL}/api/state", timeout=0.4)
+        if r.ok:
+            data = r.json()
+            return bool(data.get("speaking") or data.get("idlePaused"))
+    except Exception:
+        pass
+    return False
+
+def main():
+    wake = WakeModel(vad_threshold=0.4)
+    vad = load_silero_vad()
+    stt = WhisperModel(WHISPER_MODEL, device="cpu", compute_type="int8")
+
+    state = "IDLE"  # IDLE -> RECORDING
+    speech_buf = []
+    silence_accum = 0.0
+    utt_start = 0.0
+    cooldown_until = 0.0
+
+    print(f"[listen_worker] Ready. Posting to {BACKEND_URL} with Whisper={WHISPER_MODEL}")
+
+    with sd.InputStream(
+        samplerate=SAMPLE_RATE,
+        channels=1,
+        dtype="int16",
+        blocksize=FRAME_SAMPLES,
+    ) as stream:
+        while True:
+            frame, _ = stream.read(FRAME_SAMPLES)
+            pcm = frame[:, 0]
+            now = time.monotonic()
+
+            if is_buddy_speaking():
+                state = "IDLE"
+                speech_buf.clear()
+                silence_accum = 0.0
+                continue
+
+            audio_f32 = pcm.astype(np.float32) / 32768.0
+            vad_prob = float(vad(torch.from_numpy(audio_f32), SAMPLE_RATE).item())
+
+            if state == "IDLE":
+                if now < cooldown_until:
+                    continue
+                preds = wake.predict(pcm)
+                hit = max(preds.values(), default=0.0)
+                if hit >= WAKE_THRESHOLD and vad_prob >= 0.4:
+                    state = "RECORDING"
+                    speech_buf = [pcm]
+                    silence_accum = 0.0
+                    utt_start = now
+                    print(f"[listen_worker] Wake hit ({hit:.2f}); recording...")
+            else:
+                speech_buf.append(pcm)
+                frame_dur = FRAME_SAMPLES / SAMPLE_RATE
+                if vad_prob < 0.35:
+                    silence_accum += frame_dur
+                else:
+                    silence_accum = 0.0
+
+                if silence_accum >= SILENCE_SEC or (now - utt_start) >= MAX_UTT_SEC:
+                    full_pcm = np.concatenate(speech_buf)
+                    speech_buf.clear()
+                    silence_accum = 0.0
+                    state = "IDLE"
+                    cooldown_until = now + REFRACTORY_SEC
+
+                    wav_bytes = to_wav_bytes(full_pcm)
+                    segments, _ = stt.transcribe(
+                        io.BytesIO(wav_bytes),
+                        beam_size=3,
+                        vad_filter=True,
+                    )
+                    text = " ".join(s.text.strip() for s in segments).strip()
+                    print(f"[listen_worker] Transcript: {text!r}")
+                    if text:
+                        try:
+                            requests.post(
+                                f"{BACKEND_URL}/api/chat",
+                                json={"message": text, "source": "wake_worker"},
+                                timeout=30,
+                            )
+                        except Exception as exc:
+                            print(f"[listen_worker] Post failed: {exc}")
+
+if __name__ == "__main__":
+    main()

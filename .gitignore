@@ -1,0 +1,12 @@
+﻿node_modules/
+.venv-listen/
+logs/
+dist/
+*.log
+*.bak
+.env
+__pycache__/
+*.pyc
+tts/ffmpeg.exe
+tts/*.bin
+tts/*.onnx

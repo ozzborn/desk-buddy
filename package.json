@@ -1,0 +1,36 @@
+{
+  "name": "egg-companion-backend",
+  "version": "0.1.0",
+  "description": "Local Windows AI Companion Host with Ollama, Face Screen, Camera & Speaker",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "dev": "electron .",
+    "build:exe": "electron-builder --win portable"
+  },
+  "build": {
+    "appId": "com.deskbuddy.ai.companion",
+    "productName": "Desk BUDDy",
+    "files": [
+      "main.js",
+      "server.js",
+      "public/**/*",
+      "node_modules/**/*"
+    ],
+    "win": {
+      "target": [
+        "portable"
+      ]
+    }
+  },
+  "dependencies": {
+    "express": "^4.21.1",
+    "kokoro-js": "^1.2.1",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  }
+}
