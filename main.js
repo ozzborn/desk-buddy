@@ -1,7 +1,7 @@
 ﻿const { app, BrowserWindow } = require("electron");
 const path = require("path");
 
-process.env.PORT = process.env.PORT || "3000";
+process.env.PORT = process.env.PORT || "3005";
 require(path.join(__dirname, "server.js"));
 
 function createWindow() {
