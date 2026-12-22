@@ -6,7 +6,7 @@ const express = require("express");
 const { WebSocketServer } = require("ws");
 
 const app = express();
-const PORT = process.env.PORT || 3005;
+const PORT = process.env.PORT || 3000;
 const OLLAMA_URL = process.env.OLLAMA_URL || "http://127.0.0.1:11434";
 const publicDir = path.join(__dirname, "public");
 const logsDir = path.join(__dirname, "logs");
