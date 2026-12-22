@@ -185,6 +185,9 @@ app.get("/api/voices", (req, res) => {
     "$items = @($synth.GetInstalledVoices() | ForEach-Object { $_.VoiceInfo | Select-Object Name, Culture, Gender, Age }); " +
     "ConvertTo-Json -InputObject $items -Compress";
 
+  if (process.platform !== "win32") {
+    return res.json({ kokoroVoices: KOKORO_VOICES, voices: [] });
+  }
   execFile("powershell.exe", ["-NoProfile", "-Command", psScript], (err, stdout) => {
     let sapiList = [];
     if (!err) {
@@ -218,7 +221,42 @@ app.post("/api/speak", async (req, res) => {
     return res.status(400).json({ error: "Text is required" });
   }
   const clean = String(text).replace(/[\r\n]+/g, " ").trim().slice(0, 1200);
-  const outWav = path.join(logsDir, "kokoro_out.wav");
+  
+let activeTtsProc = null;
+function stopActiveTts() {
+  if (activeTtsProc && !activeTtsProc.killed) {
+    try { activeTtsProc.kill("SIGTERM"); } catch {}
+  }
+  activeTtsProc = null;
+}
+
+function playAudioFile(filePath, psFallbackCmd, cb) {
+  stopActiveTts();
+  if (process.platform === "win32") {
+    activeTtsProc = execFile("powershell.exe", ["-NoProfile", "-Command", psFallbackCmd], (err) => {
+      activeTtsProc = null;
+      cb(err);
+    });
+    return;
+  }
+  const players = [
+    ["ffplay", ["-nodisp", "-autoexit", "-loglevel", "quiet", filePath]],
+    ["paplay", [filePath]],
+    ["aplay", ["-q", filePath]]
+  ];
+  const tryNext = (idx) => {
+    if (idx >= players.length) return cb(new Error("No Linux audio player (ffplay/paplay/aplay) succeeded"));
+    const [bin, args] = players[idx];
+    activeTtsProc = execFile(bin, args, (err) => {
+      activeTtsProc = null;
+      if (err && idx + 1 < players.length) return tryNext(idx + 1);
+      cb(err);
+    });
+  };
+  tryNext(0);
+}
+
+const outWav = path.join(logsDir, "kokoro_out.wav");
   const isKokoroVoice = KOKORO_VOICES.some((v) => v.id === voiceName) || !voiceName;
 
   currentState.speakerActive = true;
@@ -236,7 +274,7 @@ app.post("/api/speak", async (req, res) => {
 
       const tPlayStart = Date.now();
       const psPlay = `(New-Object Media.SoundPlayer '${outWav.replace(/'/g, "''")}').PlaySync();`;
-      execFile("powershell.exe", ["-NoProfile", "-Command", psPlay], (playErr) => {
+      playAudioFile(outWav, psPlay, (playErr) => {
         currentState.speakerActive = false;
         broadcast({ type: "state_update", state: currentState });
         if (playErr) {
@@ -262,7 +300,7 @@ app.post("/api/speak", async (req, res) => {
     `$s.Rate = ${Number.isFinite(clampedRate) ? clampedRate : -1}; ` +
     `$s.Speak('${safeText}');`;
 
-  execFile("powershell.exe", ["-NoProfile", "-Command", psSapi], (err) => {
+  playAudioFile(outWav, psSapi, (err) => {
     currentState.speakerActive = false;
     broadcast({ type: "state_update", state: currentState });
     if (err) {
@@ -362,7 +400,11 @@ app.post("/api/transcribe", (req, res) => {
       "    print(r.get('text', '').strip())"
     ].join("\n");
 
-    execFile("python", ["-c", pyScript, readyAudio], (pyErr, stdout) => {
+    const venvPython = path.join(__dirname, ".venv-listen", "bin", "python");
+    const pythonBin = process.platform === "win32"
+      ? "python"
+      : (fs.existsSync(venvPython) ? venvPython : "python3");
+    execFile(pythonBin, ["-c", pyScript, readyAudio], (pyErr, stdout) => {
       if (pyErr) {
         appendErrorLog({ source: "python_whisper", message: pyErr.message });
         return res.json({
@@ -496,6 +538,14 @@ app.get("/api/events", (req, res) => {
   sseClients.add(res);
   req.on("close", () => sseClients.delete(res));
 });
+app.post("/api/interrupt", (req, res) => {
+  stopActiveTts();
+  if (typeof broadcast === "function") {
+    try { broadcast("barge_in", { reason: req.body?.reason || "voice" }); } catch {}
+  }
+  res.json({ ok: true, interrupted: true });
+});
+
 app.post("/api/worker-event", express.json(), (req, res) => {
   const { event = "transcript", data = {} } = req.body || {};
   broadcastEvent(event, data);

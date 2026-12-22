@@ -16,7 +16,7 @@ WAKE_THRESHOLD = float(os.getenv("WAKE_THRESHOLD", "0.55"))
 SILENCE_SEC = float(os.getenv("SILENCE_SEC", "1.2"))
 MAX_UTT_SEC = float(os.getenv("MAX_UTT_SEC", "15.0"))
 REFRACTORY_SEC = float(os.getenv("REFRACTORY_SEC", "2.0"))
-BACKEND_URL = os.getenv("BUDDY_URL", "http://127.0.0.1:3000")
+BACKEND_URL = os.getenv("BUDDY_URL", "http://127.0.0.1:3005")
 WHISPER_MODEL = os.getenv("WHISPER_MODEL", "base.en")
 
 def to_wav_bytes(pcm_int16: np.ndarray) -> bytes:
@@ -62,14 +62,27 @@ def main():
             pcm = frame[:, 0]
             now = time.monotonic()
 
-            if is_buddy_speaking():
-                state = "IDLE"
-                speech_buf.clear()
-                silence_accum = 0.0
-                continue
-
             audio_f32 = pcm.astype(np.float32) / 32768.0
             vad_prob = float(vad(torch.from_numpy(audio_f32), SAMPLE_RATE).item())
+
+            if is_buddy_speaking():
+                if vad_prob >= 0.65:
+                    barge_frames = locals().get("barge_frames", 0) + 1
+                else:
+                    barge_frames = 0
+                if barge_frames >= 4:  # ~320ms of sustained speech
+                    barge_frames = 0
+                    try:
+                        requests.post(f"{BACKEND_URL}/api/interrupt", json={"reason": "vad_barge_in"}, timeout=0.5)
+                    except Exception:
+                        pass
+                    state = "RECORDING"
+                    speech_buf = [pcm]
+                    silence_accum = 0.0
+                    utt_start = now
+                    print("[listen_worker] Barge-in detected; interrupting TTS and recording...")
+                continue
+            barge_frames = 0
 
             if state == "IDLE":
                 if now < cooldown_until:
