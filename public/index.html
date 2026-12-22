@@ -1,0 +1,2250 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Call — Local AI Companion</title>
+  <style>
+    :root {
+      --bg: #12151c;
+      --panel: #1b202b;
+      --face-color: #2ce8f5;
+      --face-glow: rgba(44, 232, 245, 0.55);
+      --text: #eef2f7;
+      --muted: #9aa6b8;
+      --border: #2f384c;
+    }
+    * { box-sizing: border-box; font-family: "Segoe UI", system-ui, sans-serif; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      gap: 20px;
+      padding: 20px;
+      min-height: 100vh;
+    }
+    .card {
+      background: var(--panel);
+      border-radius: 16px;
+      padding: 18px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+      border: 1px solid var(--border);
+    }
+    .screen-box {
+      width: 300px;
+      height: 300px;
+      min-width: 300px;
+      min-height: 300px;
+      flex-shrink: 0;
+      margin: 0 auto 14px;
+      background: #090c10;
+      border-radius: 36px;
+      border: 4px solid #2b3344;
+      position: relative;
+      overflow: hidden;
+      contain: layout paint;
+    }
+    .screen-box.listening {
+      border-color: var(--face-color);
+      box-shadow: 0 0 24px var(--face-glow);
+    }
+    .eyes {
+      position: absolute;
+      top: 94px;
+      left: 0;
+      right: 0;
+      height: 56px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 46px;
+    }
+    .eye {
+      width: 56px;
+      height: 56px;
+      border-radius: 999px;
+      background: var(--face-color);
+      box-shadow: 0 0 18px var(--face-glow);
+      transform-origin: center;
+      transition: transform 0.14s ease, background 0.2s ease, box-shadow 0.2s ease;
+      will-change: transform;
+    }
+    .eye.blink { transform: scaleY(0.14); }
+    .mouth {
+      position: absolute;
+      top: 184px;
+      left: 50%;
+      width: 64px;
+      height: 24px;
+      margin-left: -32px;
+      border-radius: 0 0 36px 36px;
+      background: var(--face-color);
+      box-shadow: 0 0 14px var(--face-glow);
+      transform-origin: top center;
+      transition: background 0.2s ease, box-shadow 0.2s ease;
+      will-change: transform;
+    }
+    .speaking .mouth { animation: talk 0.19s infinite alternate ease-in-out; }
+    @keyframes talk {
+      from { transform: scale(0.75, 0.55); }
+      to { transform: scale(1.06, 1.45); }
+    }
+    .swatch-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .swatch { width: 26px; height: 26px; border-radius: 999px; border: 2px solid #ffffff33; padding: 0; }
+    button, input, select {
+      background: #262d3d;
+      color: var(--text);
+      border: 1px solid #394359;
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 13px;
+    }
+    button { cursor: pointer; font-weight: 600; }
+    button:hover { background: #323b50; }
+    button.active { background: #2b4c5e; border-color: var(--face-color); }
+    .ctrl-box {
+      background: #141923;
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      border: 1px solid #262f40;
+    }
+    .ctrl-label { font-size: 12px; color: var(--muted); margin-bottom: 6px; display: block; }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+      flex-wrap: wrap;
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    video {
+      width: 100%;
+      max-height: 190px;
+      border-radius: 12px;
+      background: #090c10;
+      object-fit: cover;
+    }
+    .row { display: flex; gap: 8px; margin-top: 10px; align-items: center; flex-wrap: wrap; }
+    .row input[type="text"], .row input[type="search"] { flex: 1; min-width: 160px; }
+    .status { font-size: 13px; color: var(--muted); margin-bottom: 10px; }
+    .log-stream, .search-results {
+      margin-top: 12px;
+      padding: 12px;
+      background: #10141c;
+      border-radius: 12px;
+      border: 1px solid #232b3b;
+      max-height: 230px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .msg-item {
+      padding: 9px 11px;
+      border-radius: 10px;
+      background: #171d29;
+      border-left: 3px solid var(--face-color);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    .msg-item.user { border-left-color: #8ab4f8; background: #151b26; }
+    .msg-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 4px;
+      gap: 8px;
+    }
+    .mini-btn { padding: 3px 8px; font-size: 11px; border-radius: 6px; }
+    mark { background: rgba(44, 232, 245, 0.28); color: #ffffff; border-radius: 3px; padding: 0 2px; }
+    pre.json-box {
+      margin-top: 10px;
+      padding: 12px;
+      background: #0d1118;
+      border: 1px solid #252e3f;
+      border-radius: 12px;
+      color: #b8c7dc;
+      font-size: 12px;
+      max-height: 240px;
+      overflow: auto;
+      white-space: pre-wrap;
+    }
+    .test-row {
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: #151b26;
+      border: 1px solid #263042;
+      font-size: 12px;
+      margin-bottom: 6px;
+    }
+  body.battery-saver {
+  --bg: #000000 !important;
+  --panel: #000000 !important;
+  --border: #1b2230 !important;
+}
+body.battery-saver .card,
+body.battery-saver .ctrl-box,
+body.battery-saver .log-stream,
+body.battery-saver .search-results,
+body.battery-saver .msg-item,
+body.battery-saver pre.json-box {
+  background: #000000 !important;
+  box-shadow: none !important;
+}
+.thinking-dots {
+  position: absolute;
+  top: 34px;
+  right: 44px;
+  display: none;
+  gap: 6px;
+}
+.screen-box.thinking .thinking-dots {
+  display: flex;
+}
+.screen-box.thinking .eyes {
+  transform: translate(10px, -12px);
+}
+.screen-box.thinking .mouth {
+  transform: scale(0.62, 0.55) translateX(8px);
+  border-radius: 999px;
+}
+.thinking-dots span {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--face-color);
+  box-shadow: 0 0 10px var(--face-glow);
+  animation: thinkPulse 1s infinite ease-in-out;
+}
+.thinking-dots span:nth-child(2) { animation-delay: 0.2s; }
+.thinking-dots span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes thinkPulse {
+  0%, 100% { opacity: 0.25; transform: translateY(0); }
+  50% { opacity: 1; transform: translateY(-4px); }
+}
+      /* Expressions */
+    .eye-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    .blush {
+      position: absolute;
+      top: 158px;
+      width: 34px;
+      height: 16px;
+      border-radius: 999px;
+      background: rgba(255, 110, 140, 0.72);
+      filter: blur(4px);
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+    .blush.left { left: 52px; }
+    .blush.right { right: 52px; }
+    .whistle-note {
+      position: absolute;
+      top: 148px;
+      right: 54px;
+      font-size: 22px;
+      color: var(--face-color);
+      opacity: 0;
+      pointer-events: none;
+    }
+    .heart-eye {
+      position: absolute;
+      top: 94px;
+      width: 56px;
+      height: 56px;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-size: 48px;
+      line-height: 1;
+      color: #ff5c8a;
+      text-shadow: 0 0 16px rgba(255, 92, 138, 0.7);
+      animation: heartBeat 0.9s infinite ease-in-out;
+    }
+    .heart-eye.left { left: 71px; }
+    .heart-eye.right { right: 71px; }
+    @keyframes heartBeat {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.16); }
+    }
+
+    /* Thinking */
+    .screen-box.expr-thinking .thinking-dots { display: flex; }
+    .screen-box.expr-thinking .eyes { transform: translate(10px, -12px); }
+    .screen-box.expr-thinking .mouth { transform: scale(0.62, 0.55) translateX(8px); border-radius: 999px; }
+
+    /* Mischief */
+    .screen-box.expr-mischief .eye.left { transform: scaleY(0.55) rotate(12deg); border-radius: 12px 12px 28px 28px; }
+    .screen-box.expr-mischief .eye.right { transform: scaleY(0.55) rotate(-12deg); border-radius: 12px 12px 28px 28px; }
+    .screen-box.expr-mischief .mouth { transform: scale(1.08, 0.85) rotate(-9deg) translate(6px, -2px); }
+
+    /* Embarrassed */
+    .screen-box.expr-embarrassed .eye { transform: scale(0.84, 0.72) translateY(6px); }
+    .screen-box.expr-embarrassed .blush { opacity: 1; }
+    .screen-box.expr-embarrassed .mouth { transform: scale(0.52, 0.42); border-radius: 999px; }
+
+    /* Love eyes */
+    .screen-box.expr-love .eye { opacity: 0; }
+    .screen-box.expr-love .heart-eye { display: flex; }
+    .screen-box.expr-love .blush { opacity: 0.75; }
+    .screen-box.expr-love .mouth { transform: scale(1.05, 1.0); }
+
+    /* Happy */
+    .screen-box.expr-happy .eye { transform: scaleY(0.32) translateY(-8px); border-radius: 999px 999px 0 0; }
+    .screen-box.expr-happy .mouth { transform: scale(1.22, 1.15); }
+
+    /* Laughing */
+    .screen-box.expr-laughing .eye { transform: scaleY(0.22) rotate(8deg); }
+    .screen-box.expr-laughing .eye.right { transform: scaleY(0.22) rotate(-8deg); }
+    .screen-box.expr-laughing .mouth { animation: laughBounce 0.22s infinite alternate ease-in-out; }
+    @keyframes laughBounce {
+      from { transform: scale(1.18, 1.05); }
+      to { transform: scale(1.32, 1.55); }
+    }
+
+    /* Whistling */
+    .screen-box.expr-whistling .eyes { transform: translate(-6px, -6px); }
+    .screen-box.expr-whistling .mouth { transform: scale(0.34, 0.82) translateX(28px); border-radius: 999px; }
+    .screen-box.expr-whistling .whistle-note { animation: floatNote 1.4s infinite ease-in-out; }
+    @keyframes floatNote {
+      0% { opacity: 0; transform: translate(0, 8px) scale(0.8); }
+      35% { opacity: 1; }
+      100% { opacity: 0; transform: translate(18px, -28px) scale(1.15); }
+    }
+
+    .expr-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+  </style>
+
+
+
+
+<style id="deskBuddySwatchFix">
+[class*="swatch"], .color-swatch, #faceColorPresets button, [data-color] {
+background-color: var(--swatch-color, revert) !important;
+backdrop-filter: none !important;
+}
+</style>
+
+
+<style id="deskBuddySwatchFixV2">
+#bgColorsCard { display: none !important; }
+button[style*="background"],
+.swatch,
+[class*="swatch"],
+[data-color] {
+backdrop-filter: none !important;
+}
+.swatch.active,
+[data-color].active {
+outline: 2px solid #ffffff !important;
+outline-offset: 2px;
+}
+</style>
+
+<style id="deskBuddySwatchRestoreV3">
+  #faceColorPresets button, [class*="face-color"] button, .color-swatch, [class*="swatch"] {
+    background-color: var(--swatch, var(--color, revert)) !important;
+    backdrop-filter: none !important;
+  }
+</style>
+<style id="deskBuddyTranslucentTheme">
+  :root {
+    --buddy-bg: #0f141d;
+    --panel-tint: rgba(0, 0, 0, 0.40);
+  }
+  html, body {
+    background: var(--buddy-bg) !important;
+  }
+  #faceScreen, .screen-box {
+    background: var(--buddy-bg) !important;
+  }
+  .card, .panel, .ctrl-box, .chat-box, .log-box, .msg, .message {
+    background-color: var(--panel-tint) !important;
+    backdrop-filter: blur(8px);
+  }
+  input[type="color"] {
+    background: transparent !important;
+    backdrop-filter: none !important;
+    padding: 0;
+    min-width: 44px;
+    height: 26px;
+    cursor: pointer;
+  }
+</style>
+<style id="deskBuddyDockStyle">
+.main-panel, .right-panel, .chat-panel, .panel-right, #chatTab, #tabChat {
+position: relative !important;
+}
+#saveStateDock {
+position: sticky;
+bottom: 10px;
+margin-top: 12px;
+padding: 8px 10px;
+border-radius: 10px;
+background: rgba(0, 0, 0, 0.35);
+backdrop-filter: blur(8px);
+display: flex;
+align-items: center;
+justify-content: flex-end;
+gap: 8px;
+z-index: 20;
+}
+</style>
+<style id="deskBuddyDockPin">
+    #saveStateDock {
+      position: fixed !important;
+      right: 26px !important;
+      bottom: 22px !important;
+      z-index: 999 !important;
+      display: flex !important;
+      align-items: center !important;
+      gap: 8px !important;
+      padding: 8px 10px !important;
+      border-radius: 12px !important;
+      background: rgba(0, 0, 0, 0.55) !important;
+      backdrop-filter: blur(8px) !important;
+      border: 1px solid rgba(255, 255, 255, 0.16) !important;
+    }
+  </style>
+<style id="deskBuddyHideTail">html{overflow-x:hidden;}</style>
+<style id="deskBuddyNoGlow">
+#faceScreen, #faceScreen *, .face-box, .face-box *, .face-wrap, .face-wrap * {
+filter: none !important;
+text-shadow: none !important;
+box-shadow: none !important;
+}
+</style>
+</head>
+<body>
+  <div class="card">
+    <div id="statusText" class="status">Checking Ollama...</div>
+    <div id="faceScreen" class="screen-box">
+      <div id="eyes" class="eyes">
+        <div class="eye left"></div>
+        <div class="eye right"></div>
+      </div>
+      <div id="thinkingDots" class="thinking-dots"><span></span><span></span><span></span></div>
+            <div class="eye-overlay">
+        <div class="heart-eye left">&#10084;</div>
+        <div class="heart-eye right">&#10084;</div>
+        <div class="blush left"></div>
+        <div class="blush right"></div>
+        <div class="whistle-note">&#9834;</div>
+      </div>
+      <div id="mouth" class="mouth"></div>
+    </div>
+
+    <div class="ctrl-box">
+      <span class="ctrl-label">Companion Name</span>
+      <div class="row" style="margin-top:0;">
+        <input id="nameInput" type="text" value="Call" maxlength="40" placeholder="Name..." />
+        <button class="mini-btn" onclick="saveCompanionName()">Save</button>
+      </div>
+    </div>
+
+    <div class="ctrl-box">
+      <span class="ctrl-label" style="display:none;">Face Color</span>
+      <div class="swatch-row" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+  <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;">
+    Face Color
+    <input type="color" id="faceColorPicker" value="#2ce8f5" oninput="setFaceColor(this.value)" />
+  </label>
+  <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;">
+    Face &amp; App BG
+    <input type="color" id="unifiedBgPicker" value="#0f141d" oninput="setUnifiedBg(this.value)" />
+  </label>
+</div>
+</div>
+<div class="card" id="bgColorsCard" style="margin-top:10px;">
+  <div style="font-size:13px;font-weight:600;margin-bottom:6px;">Face &amp; App Background</div>
+  <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12px;">
+    <label style="display:inline-flex;align-items:center;gap:6px;">Face BG <input type="color" id="faceBgPicker" value="#000000" onchange="setFaceBgColor(this.value)"></label>
+    <label style="display:inline-flex;align-items:center;gap:6px;">App BG <input type="color" id="appBgPicker" value="#0f141d" onchange="setAppBgColor(this.value)"></label>
+  </div>
+</div>
+
+        <div class="ctrl-box">
+      <span class="ctrl-label">Expressions &amp; Idle Whistle</span>
+      <div class="expr-grid" style="margin-bottom:8px;">
+        <button class="mini-btn" onclick="setExpression('neutral')">Neutral</button>
+        <button class="mini-btn" onclick="setExpression('thinking')">Thinking</button>
+        <button class="mini-btn" onclick="setExpression('mischief')">Mischief</button>
+        <button class="mini-btn" onclick="setExpression('embarrassed')">Embarrassed</button>
+        <button class="mini-btn" onclick="setExpression('love')">Love</button>
+        <button class="mini-btn" onclick="setExpression('happy')">Happy</button>
+        <button class="mini-btn" onclick="setExpression('laughing')">Laughing</button>
+        <button class="mini-btn" onclick="setExpression('whistling')">Whistling</button>
+      </div>
+      <div class="row" style="margin-top:4px;">
+        
+        <button class="mini-btn" onclick="playIdleWhistle()">Play Whistle</button>
+        <label style="font-size:11px;color:var(--muted);display:flex;align-items:center;gap:4px;">
+          Idle (s):
+          <input id="idleWhistleSec" type="number" min="10" max="1800" value="120" style="width:60px;padding:3px 6px;font-size:11px;" onchange="resetIdleTimer()" />
+        </label>
+      </div>
+    </div>
+
+    <div class="ctrl-box">
+      <span class="ctrl-label">Voice Output</span>
+      <select id="voiceSelect" style="width:100%; margin-bottom:8px;" onchange="applyVoicePreset()"></select>
+      <div class="row" style="margin-top:4px;">
+        <label style="font-size:12px;color:var(--muted);">Speed: <span id="rateVal">0.90</span>
+          <input type="range" id="rateSlider" min="0.7" max="1.2" step="0.02" value="0.90" oninput="document.getElementById('rateVal').textContent=this.value" style="width:75px;padding:0;" />
+        </label>
+        <label style="font-size:12px;color:var(--muted);">Pitch: <span id="pitchVal">0.92</span>
+          <input type="range" id="pitchSlider" min="0.75" max="1.15" step="0.02" value="0.92" oninput="document.getElementById('pitchVal').textContent=this.value" style="width:75px;padding:0;" />
+        </label>
+      </div>
+      <div class="row" style="margin-top:8px; justify-content: space-between;">
+        <label style="display:flex;align-items:center;gap:5px;font-size:12px;">
+          <input type="checkbox" id="autoSpeak" checked /> Auto-speak
+        </label>
+        <label style="display:flex;align-items:center;gap:5px;font-size:12px;">
+          <input type="checkbox" id="preferSapi" /> Use Windows SAPI voice
+        </label>
+      </div>
+      <div class="row" style="margin-top:8px;">
+        <button class="mini-btn" onclick="speakText('Hey there, I am ' + getCompanionName() + '. I am right here with you.')">Test Voice</button>
+        <button class="mini-btn" onclick="loadAllVoices()">Refresh Voices</button>
+        <button class="mini-btn" onclick="stopSpeaking()">Stop Speech</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="tabs">
+      <button id="tabBtnChat" class="active" onclick="switchTab('chat')">Chat & Camera</button>
+      <button id="tabBtnSearch" onclick="switchTab('search')">Search Conversations</button>
+      <button id="tabBtnLogs" onclick="switchTab('logs')">Error JSON & Tests</button>
+    </div>
+
+    <div id="panelChat" class="tab-panel active">
+      <h2 id="panelTitle" style="margin:0 0 10px;">Call — Listening Companion</h2>
+      <video id="camVideo" autoplay playsinline muted></video>
+      <canvas id="camCanvas" width="320" height="240" style="display:none;"></canvas>
+
+      <div class="row">
+        <button id="listenBtn" onclick="toggleListening()">Start Listening</button>
+        <button id="camBtn" onclick="toggleCamera()">Toggle Camera</button>
+        <label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;"><input type="checkbox" id="autoSendVoice"> Auto-send</label>
+<button id="stopIdleBtn" type="button" onclick="toggleIdleMode()">Stop Idle</button>
+        <button id="jokeBtn" type="button" onclick="speakTechDadJoke()">Tech Joke</button>
+        <span id="audioMeterWrap" style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);">
+          <span>Mic:</span>
+          <span style="display:inline-block;width:72px;height:10px;background:#090c10;border:1px solid #394359;border-radius:999px;overflow:hidden;vertical-align:middle;">
+            <span id="audioLevelBar" style="display:block;width:0%;height:100%;background:var(--face-color);transition:width 0.08s linear;"></span>
+          </span>
+          <span id="audioLevelText">Idle</span>
+        </span>
+        <select id="modelSelect">
+          <option value="llama3.2">llama3.2</option>
+        </select>
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;">
+          <input type="checkbox" id="includeFrame" /> Attach camera frame
+        </label>
+      </div>
+
+      <div class="row">
+        <input id="msgInput" type="text" placeholder="Talk or type to Call..." onkeydown="if(event.key==='Enter') sendChat()" />
+        <button onclick="sendChat()">Send</button>
+      </div>
+
+      <div id="logStream" class="log-stream"></div>
+    </div>
+
+    <div id="panelSearch" class="tab-panel">
+      <h2 style="margin:0 0 10px;">Search Conversations</h2>
+      <div class="row" style="margin-top:0;">
+        <input id="searchTabInput" type="search" placeholder="Search words or phrases across conversations..." oninput="renderSearchTab()" />
+        <select id="roleFilter" onchange="renderSearchTab()">
+          <option value="all">All speakers</option>
+          <option value="user">You only</option>
+          <option value="assistant">Companion only</option>
+        </select>
+      </div>
+      <div class="row">
+        <span id="searchSummary" style="font-size:12px;color:var(--muted);">0 messages</span>
+        <button class="mini-btn" onclick="exportLog('txt')">Export .TXT</button>
+        <button class="mini-btn" onclick="exportLog('json')">Export .JSON</button>
+        <button class="mini-btn" onclick="clearLog()">Clear History</button>
+      </div>
+      <div id="searchResults" class="search-results"></div>
+    </div>
+
+    <div id="panelLogs" class="tab-panel">
+      <h2 style="margin:0 0 10px;">Error Log (JSON) & System Tests</h2>
+      <div class="row" style="margin-top:0;">
+        <button onclick="runSystemTests()">Run Tests</button>
+        <button onclick="refreshErrorLog()">Refresh JSON</button>
+        <button onclick="copyErrorJson()">Copy JSON</button>
+        <button onclick="downloadErrorJson()">Download error-log.json</button>
+        <button onclick="clearErrorLog()">Clear Errors</button>
+      </div>
+      <div id="testOutput" style="margin-top:10px;"></div>
+      <pre id="errorJsonView" class="json-box">[]</pre>
+
+      <div style="margin-top:16px; border-top:1px solid #2b3240; padding-top:12px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <strong>Orpheus Log (orpheus-bg-err.log)</strong>
+          <button type="button" onclick="loadOrpheusLog()">Refresh Orpheus Log</button>
+        </div>
+        <pre id="orpheusLogView" style="max-height:260px; overflow:auto; background:#0d1117; color:#c9d1d9; padding:10px; border-radius:6px; font-size:12px; white-space:pre-wrap;">Click "Refresh Orpheus Log" to load...</pre>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    if (typeof window.loadVoices !== "function") {
+      window.loadVoices = function () {
+        if (typeof loadAllVoices === "function") return loadAllVoices();
+        if (typeof populateVoiceDropdown === "function") return populateVoiceDropdown();
+      };
+    }
+
+    const STORAGE_KEY_NAME = "desk_buddy_companion_name_v1";
+    const STORAGE_KEY_LOG = "desk_buddy_conversation_log_v1";
+
+    let camStream = null;
+    let voices = [];
+    let sapiVoices = [];
+    let conversationLog = [];
+    let errorEntries = [];
+    let recognition = null;
+    let isListening = false;
+
+    const faceScreen = document.getElementById("faceScreen");
+    const statusText = document.getElementById("statusText");
+    const logStream = document.getElementById("logStream");
+    const searchResults = document.getElementById("searchResults");
+    const modelSelect = document.getElementById("modelSelect");
+    const voiceSelect = document.getElementById("voiceSelect");
+    setTimeout(() => { if (typeof populateVoiceDropdown === "function") populateVoiceDropdown(); }, 50);
+    const colorPicker = document.getElementById("faceColorPicker");
+    const nameInput = document.getElementById("nameInput");
+    const errorJsonView = document.getElementById("errorJsonView");
+
+    function getCompanionName() {
+      const val = (nameInput.value || "").trim();
+      return val || "Call";
+    }
+
+    function applyCompanionNameUI(name) {
+      document.title = name + " — Local AI Companion";
+      document.getElementById("panelTitle").textContent = name + " — Listening Companion";
+      document.getElementById("msgInput").placeholder = "Talk or type to " + name + "...";
+      nameInput.value = name;
+    }
+
+    async function saveCompanionName() {
+      const cleanName = getCompanionName();
+      localStorage.setItem(STORAGE_KEY_NAME, cleanName);
+      applyCompanionNameUI(cleanName);
+      renderAllLogs();
+      try {
+        await fetch("/api/config", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ companionName: cleanName })
+        });
+      } catch (_) {}
+    }
+
+    function setPresetName(preset) {
+      nameInput.value = preset;
+      saveCompanionName();
+    }
+
+    function loadSavedState() {
+      const savedName = localStorage.getItem(STORAGE_KEY_NAME);
+      applyCompanionNameUI(savedName || "Call");
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_LOG);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) conversationLog = parsed;
+        }
+      } catch (_) {}
+    }
+
+    function persistLog() {
+      try {
+        localStorage.setItem(STORAGE_KEY_LOG, JSON.stringify(conversationLog));
+      } catch (_) {}
+    }
+
+    function switchTab(tab) {
+      document.getElementById("tabBtnChat").classList.toggle("active", tab === "chat");
+      document.getElementById("tabBtnSearch").classList.toggle("active", tab === "search");
+      document.getElementById("tabBtnLogs").classList.toggle("active", tab === "logs");
+      document.getElementById("panelChat").classList.toggle("active", tab === "chat");
+      document.getElementById("panelSearch").classList.toggle("active", tab === "search");
+      document.getElementById("panelLogs").classList.toggle("active", tab === "logs");
+      if (tab === "search") renderSearchTab();
+      if (tab === "logs") refreshErrorLog();
+    }
+
+    async function logClientError(source, message, details = null) {
+      try {
+        const res = await fetch("/api/error-log", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ source, severity: "error", message, details })
+        });
+        const data = await res.json();
+        if (data.entry) {
+          errorEntries.push(data.entry);
+          errorJsonView.textContent = JSON.stringify(errorEntries, null, 2);
+        }
+      } catch (_) {}
+    }
+
+    async function refreshErrorLog() {
+      try {
+        const res = await fetch("/api/error-log");
+        const data = await res.json();
+        errorEntries = Array.isArray(data.errors) ? data.errors : [];
+        errorJsonView.textContent = JSON.stringify(errorEntries, null, 2);
+      } catch (err) {
+        errorJsonView.textContent = JSON.stringify([{ error: err.message }], null, 2);
+      }
+    }
+
+    async function clearErrorLog() {
+      await fetch("/api/error-log", { method: "DELETE" });
+      errorEntries = [];
+      errorJsonView.textContent = "[]";
+    }
+
+    function copyErrorJson() {
+      navigator.clipboard?.writeText(JSON.stringify(errorEntries, null, 2));
+    }
+
+    function downloadErrorJson() {
+      const blob = new Blob([JSON.stringify(errorEntries, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "error-log.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    async function runSystemTests() {
+      const out = document.getElementById("testOutput");
+      out.innerHTML = `<div class="test-row">Running checks...</div>`;
+      const checks = [];
+
+      try {
+        const res = await fetch("/api/test-suite");
+        const data = await res.json();
+        for (const r of (data.results || [])) {
+          checks.push({ name: r.name, passed: r.passed, detail: r.detail });
+        }
+      } catch (err) {
+        checks.push({ name: "Backend /api/test-suite", passed: false, detail: err.message });
+      }
+
+      const browserVoicesCount = ("speechSynthesis" in window) ? window.speechSynthesis.getVoices().length : 0;
+      checks.push({
+        name: "Speech Synthesis Voices",
+        passed: browserVoicesCount > 0 || sapiVoices.length > 0,
+        detail: `${browserVoicesCount} browser voice(s), ${sapiVoices.length} Windows SAPI voice(s)`
+      });
+
+      checks.push({
+        name: "Local Storage Conversation Log",
+        passed: Array.isArray(conversationLog),
+        detail: `${conversationLog.length} saved message(s)`
+      });
+
+      out.innerHTML = checks.map(c =>
+        `<div class="test-row"><strong>${c.passed ? "PASS" : "FAIL"} — ${escapeHtml(c.name)}:</strong> ${escapeHtml(c.detail)}</div>`
+      ).join("");
+      refreshErrorLog();
+    }
+
+    function hexToRgba(hex, alpha) {
+      const clean = hex.replace("#", "");
+      if (clean.length !== 6) return `rgba(44, 232, 245, ${alpha})`;
+      const r = parseInt(clean.slice(0, 2), 16);
+      const g = parseInt(clean.slice(2, 4), 16);
+      const b = parseInt(clean.slice(4, 6), 16);
+      return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+
+    function setFaceColor(hex) {
+      colorPicker.value = hex;
+      document.documentElement.style.setProperty("--face-color", hex);
+      document.documentElement.style.setProperty("--face-glow", hexToRgba(hex, 0.55));
+    }
+
+    function scoreVoice(v) {
+      const name = (v.name || "").toLowerCase();
+      let score = 0;
+      if ((v.lang || "").toLowerCase().startsWith("en-us")) score += 25;
+      else if ((v.lang || "").toLowerCase().startsWith("en")) score += 15;
+      if (name.includes("natural") || name.includes("neural") || name.includes("online")) score += 45;
+      if (name.includes("aria") || name.includes("jenny") || name.includes("guy") || name.includes("sonia")) score += 20;
+      if (name.includes("david") || name.includes("zira")) score -= 5;
+      return score;
+    }
+
+    const ORPHEUS_UI_VOICES = [
+      { id: "tara", label: "Orpheus: Tara (Female - Conversational)" },
+      { id: "leah", label: "Orpheus: Leah (Female - Warm)" },
+      { id: "jess", label: "Orpheus: Jess (Female - Energetic)" },
+      { id: "mia", label: "Orpheus: Mia (Female - Professional)" },
+      { id: "zoe", label: "Orpheus: Zoe (Female - Calm)" },
+      { id: "leo", label: "Orpheus: Leo (Male - Deep)" },
+      { id: "dan", label: "Orpheus: Dan (Male - Friendly)" },
+      { id: "zac", label: "Orpheus: Zac (Male - Enthusiastic)" }
+    ];
+
+    function populateVoiceDropdown() {
+      const combined = [];
+      for (const ov of ORPHEUS_UI_VOICES) {
+        combined.push({ kind: "orpheus", label: ov.label, sapiName: ov.id });
+      }
+      if (typeof kokoroVoices !== "undefined" && Array.isArray(kokoroVoices)) {
+        for (const kv of kokoroVoices) {
+          combined.push({ kind: "kokoro", label: kv.label, sapiName: kv.id });
+        }
+      }
+      if (typeof voices !== "undefined" && Array.isArray(voices)) {
+        for (const v of voices) {
+          combined.push({ kind: "browser", label: `${v.name} (${v.lang})`, sapiName: "" });
+        }
+      }
+      if (typeof sapiVoices !== "undefined" && Array.isArray(sapiVoices)) {
+        for (const sv of sapiVoices) {
+          combined.push({ kind: "sapi", label: `Windows SAPI: ${sv.Name}`, sapiName: sv.Name });
+        }
+      }
+      const prev = voiceSelect.value;
+      voiceSelect.innerHTML = combined
+        .map((item, idx) => `<option value="${idx}" data-kind="${item.kind}" data-sapi="${escapeHtml(item.sapiName)}">${escapeHtml(item.label)}</option>`)
+        .join("");
+      voiceSelect.value = prev && Number(prev) < combined.length ? prev : "0";
+    }
+
+        function applyVoicePreset() {
+      const opt = voiceSelect.selectedOptions[0];
+      const isSapi = document.getElementById("preferSapi").checked || (opt && opt.dataset.kind === "sapi");
+      const rateEl = document.getElementById("rateSlider");
+      const pitchEl = document.getElementById("pitchSlider");
+      if (isSapi) {
+        rateEl.value = "0.88";
+        pitchEl.value = "0.90";
+      } else {
+        rateEl.value = "0.92";
+        pitchEl.value = "0.95";
+      }
+      document.getElementById("rateVal").textContent = rateEl.value;
+      document.getElementById("pitchVal").textContent = pitchEl.value;
+    }
+
+    if ("speechSynthesis" in window) {
+      loadVoices();
+      window.speechSynthesis.onvoiceschanged = loadVoices;
+    }
+
+    setInterval(() => {
+      if (document.body.dataset.speaking === "1") return;
+      document.querySelectorAll(".eye").forEach(el => el.classList.add("blink"));
+      setTimeout(() => {
+        document.querySelectorAll(".eye").forEach(el => el.classList.remove("blink"));
+      }, 150);
+    }, 4200);
+
+    function cleanTextForSpeech(text) {
+      return (text || "")
+        .replace(/```[\s\S]*?```/g, " ")
+        .replace(/`([^`]+)`/g, "$1")
+        .replace(/[*_~#]+/g, "")
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function splitIntoNaturalChunks(text) {
+      const parts = text.match(/[^.!?]+[.!?]+(\s|$)|[^.!?]+$/g) || [text];
+      return parts.map(p => p.trim()).filter(Boolean);
+    }
+
+    
+    function setFaceBgColor(hex) {
+      if (!faceScreen || !hex) return;
+      faceScreen.style.backgroundColor = hex;
+      localStorage.setItem("desk_buddy_bg_color_v1", hex);
+    }
+    (() => {
+      const savedBg = localStorage.getItem("desk_buddy_bg_color_v1");
+      const picker = document.getElementById("faceBgPicker");
+      if (savedBg) {
+        if (faceScreen) faceScreen.style.backgroundColor = savedBg;
+        if (picker) picker.value = savedBg;
+      }
+    })();
+    function stopSpeaking() {
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      document.body.dataset.speaking = "0";
+      faceScreen.classList.remove("speaking");
+    }
+
+    async function speakViaWindowsSapi(spoken, rateFloat, voiceName) {
+      const sapiRate = Math.max(-5, Math.min(5, Math.round((rateFloat - 1.0) * 8)));
+      faceScreen.classList.add("speaking");
+      document.body.dataset.speaking = "1";
+      try {
+        await fetch("/api/speak", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: spoken, rate: sapiRate, voiceName })
+        });
+      } catch (err) {
+        logClientError("sapi_speak", err.message);
+      }
+      faceScreen.classList.remove("speaking");
+      document.body.dataset.speaking = "0";
+    }
+
+    function speakText(text) {
+      const spoken = cleanTextForSpeech(text);
+      if (!spoken) return;
+      const rate = Number(document.getElementById("rateSlider").value) || 0.90;
+      const pitch = Number(document.getElementById("pitchSlider").value) || 0.92;
+      const opt = voiceSelect.selectedOptions[0];
+      const forceSapi = document.getElementById("preferSapi").checked || (opt && opt.dataset.kind === "sapi");
+
+      if (forceSapi) {
+        speakViaWindowsSapi(spoken, rate, opt?.dataset?.sapi || "");
+        return;
+      }
+
+      if ("speechSynthesis" in window && voices.length > 0) {
+        window.speechSynthesis.cancel();
+        const chunks = splitIntoNaturalChunks(spoken);
+        const chosen = voices.find(v => `${v.name} (${v.lang})` === opt?.textContent) || voices[0];
+        chunks.forEach((chunk, i) => {
+          const utter = new SpeechSynthesisUtterance(chunk);
+          if (chosen) utter.voice = chosen;
+          utter.rate = rate;
+          utter.pitch = pitch;
+          if (i === 0) {
+            utter.onstart = () => {
+              document.body.dataset.speaking = "1";
+              faceScreen.classList.add("speaking");
+            };
+          }
+          if (i === chunks.length - 1) {
+            utter.onend = () => {
+              document.body.dataset.speaking = "0";
+              faceScreen.classList.remove("speaking");
+            };
+          }
+          utter.onerror = () => {
+            document.body.dataset.speaking = "0";
+            faceScreen.classList.remove("speaking");
+          };
+          window.speechSynthesis.speak(utter);
+        });
+      } else {
+        speakViaWindowsSapi(spoken, rate, "");
+      }
+    }
+
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let audioCtx = null;
+    let analyser = null;
+    let meterTimer = null;
+
+    function startAudioMeter(stream) {
+      stopAudioMeter();
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      const bar = document.getElementById("audioLevelBar");
+      const txt = document.getElementById("audioLevelText");
+      if (!AudioContextClass) {
+        if (txt) txt.textContent = "Active";
+        return;
+      }
+      audioCtx = new AudioContextClass();
+      const source = audioCtx.createMediaStreamSource(stream);
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+      const dataArray = new Uint8Array(analyser.frequencyBinCount);
+
+      meterTimer = setInterval(() => {
+        if (!analyser) return;
+        analyser.getByteTimeDomainData(dataArray);
+        let peak = 0;
+        for (let i = 0; i < dataArray.length; i++) {
+          const diff = Math.abs(dataArray[i] - 128) / 128;
+          if (diff > peak) peak = diff;
+        }
+        const pct = Math.min(100, Math.round(peak * 220));
+        if (bar) bar.style.width = pct + "%";
+        if (txt) txt.textContent = pct > 6 ? `${pct}%` : "Quiet";
+      }, 80);
+    }
+
+    function stopAudioMeter() {
+      if (meterTimer) {
+        clearInterval(meterTimer);
+        meterTimer = null;
+      }
+      if (audioCtx) {
+        audioCtx.close().catch(() => {});
+        audioCtx = null;
+      }
+      analyser = null;
+      const bar = document.getElementById("audioLevelBar");
+      const txt = document.getElementById("audioLevelText");
+      if (bar) bar.style.width = "0%";
+      if (txt) txt.textContent = "Idle";
+    }
+
+    async function toggleListening() {
+      const btn = document.getElementById("listenBtn");
+      if (isListening && mediaRecorder) {
+        isListening = false;
+        mediaRecorder.stop();
+        stopAudioMeter();
+        btn.classList.remove("active");
+        btn.textContent = "Start Listening";
+        faceScreen.classList.remove("listening");
+        return;
+      }
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        addLogEntry("system", "Microphone capture is unavailable on this device; type your message below.");
+        return;
+      }
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioChunks = [];
+        mediaRecorder = new MediaRecorder(stream);
+        startAudioMeter(stream);
+        mediaRecorder.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) audioChunks.push(ev.data);
+        };
+        mediaRecorder.onstop = async () => {
+          stopAudioMeter();
+          stream.getTracks().forEach(t => t.stop());
+          const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType || "audio/webm" });
+          const kb = Math.max(1, Math.round(blob.size / 1024));
+          const input = document.getElementById("msgInput");
+          input.focus();
+
+          const reader = new FileReader();
+          reader.onloadend = async () => {
+            const base64 = String(reader.result || "").split(",")[1] || "";
+            try {
+              const res = await fetch("/api/transcribe", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ audioBase64: base64, mimeType: blob.type })
+              });
+              const data = await res.json();
+              if (data.text) {
+                input.value = data.text.trim();
+                const autoSendEl = document.getElementById("autoSendVoice");
+                if (autoSendEl && autoSendEl.checked) {
+                  const sendBtn = Array.from(document.querySelectorAll("button")).find(b => b.textContent.trim() === "Send");
+                  if (typeof sendMessage === "function") sendMessage();
+                  else if (sendBtn) sendBtn.click();
+                }
+              } else {
+                input.placeholder = data.note || `Captured ${kb} KB audio — type prompt...`;
+              }
+            } catch (err) {
+              input.placeholder = `Captured ${kb} KB audio — type prompt...`;
+            }
+          };
+          reader.readAsDataURL(blob);
+        };
+        mediaRecorder.start();
+        isListening = true;
+        btn.classList.add("active");
+        btn.textContent = "Stop Listening";
+        faceScreen.classList.add("listening");
+      } catch (err) {
+        stopAudioMeter();
+        addLogEntry("system", "Mic access note: " + err.message);
+      }
+    }
+
+    function escapeHtml(str) {
+      return (str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function highlightQuery(text, query) {
+      const safe = escapeHtml(text);
+      if (!query) return safe;
+      const escapedTerm = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const re = new RegExp(`(${escapedTerm})`, "gi");
+      return safe.replace(re, "<mark>$1</mark>");
+    }
+
+    function addLogEntry(role, text) {
+      conversationLog.push({
+        id: Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+        role,
+        text,
+        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+      });
+      persistLog();
+      renderAllLogs();
+      logStream.scrollTop = logStream.scrollHeight;
+    }
+
+    function renderChatLog() {
+      if (!conversationLog.length) {
+        logStream.innerHTML = `<div class="msg-item"><div class="msg-meta"><span>${escapeHtml(getCompanionName())}</span><span>Listening</span></div><div>Ready to listen or chat.</div></div>`;
+        return;
+      }
+      const companionLabel = getCompanionName();
+      logStream.innerHTML = conversationLog.map(entry => {
+        const encoded = encodeURIComponent(entry.text);
+        const speaker = entry.role === "user" ? "You" : (entry.role === "assistant" ? companionLabel : "System");
+        return `
+          <div class="msg-item ${entry.role === "user" ? "user" : ""}">
+            <div class="msg-meta">
+              <span><strong>${escapeHtml(speaker)}</strong> · ${entry.time}</span>
+              <button class="mini-btn" onclick="speakText(decodeURIComponent('${encoded}'))">Speak</button>
+            </div>
+            <div>${escapeHtml(entry.text)}</div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderSearchTab() {
+      const q = (document.getElementById("searchTabInput").value || "").trim();
+      const qLower = q.toLowerCase();
+      const roleVal = document.getElementById("roleFilter").value;
+      const companionLabel = getCompanionName();
+
+      const matches = conversationLog.filter(entry => {
+        const roleOk = roleVal === "all" || entry.role === roleVal;
+        const textOk = !qLower || entry.text.toLowerCase().includes(qLower) || entry.time.toLowerCase().includes(qLower);
+        return roleOk && textOk;
+      });
+
+      document.getElementById("searchSummary").textContent = `${matches.length} / ${conversationLog.length} messages`;
+
+      if (!matches.length) {
+        searchResults.innerHTML = `<div class="msg-item"><div class="msg-meta"><span>Search</span><span>0 matches</span></div><div>No matching conversation entries found.</div></div>`;
+        return;
+      }
+
+      searchResults.innerHTML = matches.map(entry => {
+        const encoded = encodeURIComponent(entry.text);
+        const speaker = entry.role === "user" ? "You" : (entry.role === "assistant" ? companionLabel : "System");
+        return `
+          <div class="msg-item ${entry.role === "user" ? "user" : ""}">
+            <div class="msg-meta">
+              <span><strong>${escapeHtml(speaker)}</strong> · ${entry.time}</span>
+              <button class="mini-btn" onclick="speakText(decodeURIComponent('${encoded}'))">Speak</button>
+            </div>
+            <div>${highlightQuery(entry.text, q)}
+</div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderAllLogs() {
+      renderChatLog();
+      renderSearchTab();
+    }
+
+    function exportLog(fmt) {
+      const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+      const companionLabel = getCompanionName();
+      const content = fmt === "json"
+        ? JSON.stringify({ companionName: companionLabel, messages: conversationLog }, null, 2)
+        : conversationLog.map(m => `[${m.time}] ${m.role === "user" ? "You" : companionLabel}: ${m.text}`).join("\n");
+      const blob = new Blob([content], { type: fmt === "json" ? "application/json" : "text/plain" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `conversation-log-${stamp}.${fmt}`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function clearLog() {
+      conversationLog = [];
+      persistLog();
+      renderAllLogs();
+    }
+
+    async function toggleCamera() {
+      const video = document.getElementById("camVideo");
+      const camBtn = document.getElementById("camBtn");
+      if (camStream) {
+        camStream.getTracks().forEach(t => t.stop());
+        camStream = null;
+        video.srcObject = null;
+        if (camBtn) camBtn.classList.remove("active");
+        return;
+      }
+      try {
+        camStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        video.srcObject = camStream;
+        if (camBtn) camBtn.classList.add("active");
+      } catch (err) {
+        if (camBtn) camBtn.classList.remove("active");
+        logClientError("camera", err.message);
+        addLogEntry("system", "Camera error: " + err.message);
+      }
+    }
+
+    function captureFrameBase64() {
+      if (!camStream || !document.getElementById("includeFrame").checked) return null;
+      const video = document.getElementById("camVideo");
+      const canvas = document.getElementById("camCanvas");
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL("image/jpeg", 0.7).split(",")[1];
+    }
+
+    async function sendChat() {
+      const input = document.getElementById("msgInput");
+      const message = input.value.trim();
+      if (!message) return;
+      input.value = "";
+      addLogEntry("user", message);
+      resetIdleTimer();
+      setExpression("thinking");
+
+      try {
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            message,
+            model: modelSelect.value,
+            companionName: getCompanionName(),
+            imageBase64: captureFrameBase64()
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          const errMsg = data.error || res.statusText;
+          setExpression("neutral");
+          logClientError("chat_api", errMsg);
+          addLogEntry("system", "Error: " + errMsg);
+          return;
+        }
+        setExpression("neutral");
+        addLogEntry("assistant", data.reply);
+        if (document.getElementById("autoSpeak").checked) {
+          speakText(data.reply);
+        }
+      } catch (err) {
+        setExpression("neutral");
+        logClientError("chat_fetch", err.message);
+        addLogEntry("system", "Error: " + err.message);
+      }
+    }
+
+    async function refreshStatus() {
+      try {
+        const res = await fetch("/api/status");
+        const data = await res.json();
+        if (data.ollamaOnline) {
+          statusText.textContent = "Ollama: ONLINE | Models: " + (data.models.join(", ") || "none");
+          if (data.models && data.models.length) {
+            const current = modelSelect.value;
+            modelSelect.innerHTML = data.models.map(m => `<option value="${m}">${m}</option>`).join("");
+            if (data.models.includes(current)) modelSelect.value = current;
+          }
+        } else {
+          statusText.textContent = "Ollama: OFFLINE (" + data.error + ")";
+        }
+      } catch (e) {
+        statusText.textContent = "Backend unreachable";
+      }
+    }
+
+    const ws = new WebSocket(`ws://${location.host}`);
+    ws.onmessage = () => {};
+
+    const EXPRESSION_CLASSES = [
+      "expr-thinking",
+      "expr-mischief",
+      "expr-embarrassed",
+      "expr-love",
+      "expr-happy",
+      "expr-laughing",
+      "expr-whistling"
+    ];
+
+    if (typeof setAppBgColor !== "function") { window.setAppBgColor = function () {}; }
+    if (typeof toggleBatterySaver !== "function") { window.toggleBatterySaver = function () {}; }
+    if (typeof loadAllVoices !== "function") { window.loadAllVoices = function () {}; }
+
+    loadSavedState();
+    const savedBg = localStorage.getItem("desk_buddy_bg_color_v1"); if (savedBg) setAppBgColor(savedBg);
+    if (localStorage.getItem("desk_buddy_battery_saver_v1") === "1") toggleBatterySaver(true);
+    saveCompanionName();
+    renderAllLogs();
+    loadAllVoices();
+    refreshStatus();
+    refreshErrorLog();
+    setInterval(refreshStatus, 5000);
+      
+    const STORAGE_KEY_WHISTLE = "desk_buddy_whistle_audio_v1";
+    let idleWhistleTimer = null;
+    let whistleRecorder = null;
+    let whistleChunks = [];
+    let isRecordingWhistle = false;
+
+    function setExpression(name) {
+      faceScreen.classList.remove(...EXPRESSION_CLASSES);
+      if (name && name !== "neutral") {
+        faceScreen.classList.add("expr-" + name);
+      }
+      if (name === "thinking") {
+        faceScreen.classList.add("thinking");
+      } else {
+        faceScreen.classList.remove("thinking");
+      }
+    }
+
+    function playIdleWhistle() {
+      const saved = localStorage.getItem(STORAGE_KEY_WHISTLE);
+      setExpression("whistling");
+      if (saved) {
+        const audio = new Audio(saved);
+        audio.onended = () => setExpression("neutral");
+        audio.onerror = () => setExpression("neutral");
+        audio.play().catch(() => setExpression("neutral"));
+      } else {
+        setTimeout(() => setExpression("neutral"), 3000);
+      }
+    }
+
+    function resetIdleTimer() {
+      if (idleWhistleTimer) clearTimeout(idleWhistleTimer);
+      const secEl = document.getElementById("idleWhistleSec");
+      const sec = Math.max(10, Number(secEl ? secEl.value : 120) || 120);
+      idleWhistleTimer = setTimeout(() => {
+        if (document.body.dataset.speaking !== "1" && !isListening && !isRecordingWhistle) {
+          playIdleWhistle();
+        }
+        resetIdleTimer();
+      }, sec * 1000);
+    }
+
+    async function toggleRecordWhistle() {
+      const btn = document.getElementById("whistleRecBtn");
+      if (isRecordingWhistle && whistleRecorder) {
+        isRecordingWhistle = false;
+        whistleRecorder.stop();
+        btn.classList.remove("active");
+        btn.textContent = "Record Whistle";
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        whistleChunks = [];
+        whistleRecorder = new MediaRecorder(stream);
+        whistleRecorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) whistleChunks.push(e.data);
+        };
+        whistleRecorder.onstop = () => {
+          stream.getTracks().forEach(t => t.stop());
+          const blob = new Blob(whistleChunks, { type: whistleRecorder.mimeType || "audio/webm" });
+          const reader = new FileReader();
+          reader.onloadend = () => {
+            try {
+              localStorage.setItem(STORAGE_KEY_WHISTLE, reader.result);
+              addLogEntry("system", "Whistle saved! Click Play Whistle or wait for idle timeout.");
+            } catch (err) {
+              addLogEntry("system", "Whistle too large to save locally: " + err.message);
+            }
+          };
+          reader.readAsDataURL(blob);
+        };
+        whistleRecorder.start();
+        isRecordingWhistle = true;
+        btn.classList.add("active");
+        btn.textContent = "Stop & Save";
+      } catch (err) {
+        addLogEntry("system", "Mic error while recording whistle: " + err.message);
+      }
+    }
+
+    resetIdleTimer();
+
+    async function loadOrpheusLog() {
+      const el = document.getElementById("orpheusLogView");
+      if (!el) return;
+      el.textContent = "Loading orpheus-bg-err.log...";
+      try {
+        const res = await fetch("/api/orpheus-log");
+        const data = await res.json();
+        el.textContent = data.log || "(empty)";
+        el.scrollTop = el.scrollHeight;
+      } catch (err) {
+        el.textContent = "Failed to load log: " + err.message;
+      }
+    }
+    setTimeout(loadOrpheusLog, 300);
+
+  
+    function logUiEvent(source, message, details = null) {
+      fetch("/api/client-log", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ source, severity: "info", message, details })
+      }).catch(() => {});
+    }
+
+    // Log every button click with its label and id
+    document.addEventListener("click", (e) => {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+      const label = (btn.innerText || btn.textContent || btn.id || "unnamed").trim().slice(0, 60);
+      logUiEvent("ui_button", "Button clicked: " + label, { id: btn.id || null });
+    }, true);
+
+    // Log when HTML5 <audio> playback starts
+    document.addEventListener("play", (e) => {
+      if (e.target && e.target.tagName === "AUDIO") {
+        logUiEvent("audio_start", "Audio playback started", {
+          src: (e.target.currentSrc || e.target.src || "").slice(0, 120)
+        });
+      }
+    }, true);
+
+    // Log when browser speechSynthesis playback starts
+    if (window.speechSynthesis && typeof window.speechSynthesis.speak === "function") {
+      const _origSpeak = window.speechSynthesis.speak.bind(window.speechSynthesis);
+      window.speechSynthesis.speak = function (utterance) {
+        logUiEvent("audio_start", "SpeechSynthesis started", {
+          text: (utterance && utterance.text ? utterance.text : "").slice(0, 80)
+        });
+        return _origSpeak(utterance);
+      };
+    }
+
+  </script>
+<script>
+    const TECH_DAD_JOKES = [
+      "Why did the developer go broke? Because he used up all his cache.",
+      "Why do programmers prefer dark mode? Because light attracts bugs.",
+      "How many programmers does it take to change a light bulb? None, that is a hardware problem.",
+      "Why did the SQL query break up with the JOIN? Because it had too many commitments.",
+      "What is a computer's favorite snack? Microchips.",
+      "Why did the Wi-Fi router go to therapy? It had too many connection issues.",
+      "What do you call a belt made of watches? A waist of time, just like unindexed logs.",
+      "Why did the PDF file apply for a job? It wanted to be portable.",
+      "Why was the JavaScript developer sad? Because he did not know how to null his feelings.",
+      "What is a robot's favorite type of music? Heavy metal.",
+      "Why did the server get cold? It left its Windows open.",
+      "How does a sysadmin stay cool? By standing next to the fans.",
+      "Why did the CSS selector get rejected? It had too much specificity.",
+      "What did the modem say to the broadband cable? I feel a real connection.",
+      "Why did the Raspberry Pi bring a sweater? Because it was running bare metal.",
+      "Why did the database administrator leave his wife? She had one-to-many issues.",
+      "What is an SSD's favorite exercise? Flash cards.",
+      "Why did the Git commit apologize? It pushed without pulling.",
+      "What do you call an AI that sings? Dell.",
+      "Why did the firewall get promoted? It kept all the bad packets out.",
+      "How do you comfort a buggy script? You tell it there, there, it is just a phase.",
+      "Why did the keyboard quit? It was not getting enough space.",
+      "What is a Linux user's favorite seasoning? Sudo salt.",
+      "Why did the USB cable go to school? To get a better port.",
+      "Why did the 3D printer get a ticket? For layering too fast.",
+      "What do you call a snake that writes Python? A hiss-tory maker.",
+      "Why did the GPU blush? Because it saw your render settings.",
+      "How does a Docker container say goodbye? See you in another namespace.",
+      "Why did the JSON file stay calm? Because it kept everything stringified.",
+      "What is a circuit board's favorite game? Truth or solder.",
+      "Why did the cron job get a medal? For showing up on time every minute.",
+      "Why did the RAM stick feel empty? It lost its volatile memory.",
+      "What do you call a phishing email in a tuxedo? Spear-itual.",
+      "Why did the compiler fail its driving test? Too many warnings.",
+      "Why did the laser engraver win an argument? It always had a sharp point.",
+      "What is a CNC router's favorite dance? The G-code shuffle.",
+      "Why did the IP address cross the road? To reach the other subnet.",
+      "Why did the smart bulb get grounded? It had a bright idea at 3 AM.",
+      "What do you call a slow backup? A drag-and-drop.",
+      "Why did the mutex lock the fridge? To prevent race conditions for snacks.",
+      "Why did the SSD refuse to fight? It did not want any bad sectors.",
+      "What is a QA engineer's favorite bar? One beer, zero beers, minus one beer, lizard.",
+      "Why did the cable tie get promoted? It really held the team together.",
+      "Why did the YAML file get lost? Too much whitespace.",
+      "What do you call a polite API? One that always returns 200 OK.",
+      "Why did the audio interface get a raise? Zero latency attitude.",
+      "Why did the webcam wink? It was just buffering.",
+      "What is a homelabber's favorite holiday? Patch Tuesday.",
+      "Why did the capacitor get shocked? Someone discharged its feelings.",
+      "Why did the local LLM refuse cloud hosting? It likes keeping its thoughts to itself."
+    ];
+    let idlePaused = localStorage.getItem("desk_buddy_idle_paused_v1") === "1";
+    let jokeIndex = Number(localStorage.getItem("desk_buddy_joke_idx_v1") || "0") % TECH_DAD_JOKES.length;
+    function syncIdleButton() {
+      const b = document.getElementById("stopIdleBtn");
+      if (b) b.textContent = idlePaused ? "Resume Idle" : "Stop Idle";
+    }
+    function toggleIdleMode() {
+      idlePaused = !idlePaused;
+      localStorage.setItem("desk_buddy_idle_paused_v1", idlePaused ? "1" : "0");
+      syncIdleButton();
+    }
+    function speakTechDadJoke() {
+      const joke = TECH_DAD_JOKES[jokeIndex % TECH_DAD_JOKES.length];
+      jokeIndex = (jokeIndex + 1) % TECH_DAD_JOKES.length;
+      localStorage.setItem("desk_buddy_joke_idx_v1", String(jokeIndex));
+      if (typeof addChatMessage === "function") addChatMessage("assistant", joke);
+      if (typeof speakText === "function") speakText(joke);
+    }
+    const _origPlayIdleWhistle = typeof playIdleWhistle === "function" ? playIdleWhistle : null;
+    playIdleWhistle = function() {
+      if (idlePaused || isListening) return;
+      if (typeof setExpression === "function") setExpression("whistling");
+      const audio = new Audio("/whistle.wav");
+      audio.volume = 0.35;
+      audio.play().catch(() => { if (_origPlayIdleWhistle) _origPlayIdleWhistle(); });
+    };
+    setTimeout(syncIdleButton, 100);
+</script>
+<script>
+function setFaceBgColor(hex) {
+  const el = document.getElementById('faceScreen');
+  if (el && hex) el.style.backgroundColor = hex;
+  localStorage.setItem('desk_buddy_bg_color_v1', hex);
+}
+function setAppBgColor(hex) {
+  if (hex) {
+    document.body.style.backgroundColor = hex;
+    document.documentElement.style.setProperty('--bg', hex);
+    localStorage.setItem('desk_buddy_app_bg_v1', hex);
+  }
+}
+(() => {
+  const f = localStorage.getItem('desk_buddy_bg_color_v1');
+  const a = localStorage.getItem('desk_buddy_app_bg_v1');
+  if (f) { setFaceBgColor(f); const el = document.getElementById('faceBgPicker'); if (el) el.value = f; }
+  if (a) { setAppBgColor(a); const el = document.getElementById('appBgPicker'); if (el) el.value = a; }
+})();
+</script>
+
+<script id="deskBuddyBgSync">
+(() => {
+const KEY_BG = "desk_buddy_bg_color_v1";
+const KEY_APP = "desk_buddy_app_bg_v1";
+
+function applyUnifiedBg(hex) {
+if (!hex) return;
+document.documentElement.style.setProperty("--app-bg", hex);
+document.documentElement.style.setProperty("--face-bg", hex);
+document.body.style.backgroundColor = hex;
+const face = document.getElementById("faceScreen");
+if (face) face.style.backgroundColor = hex;
+const facePicker = document.getElementById("faceBgPicker");
+const appPicker = document.getElementById("appBgPicker");
+if (facePicker) facePicker.value = hex;
+if (appPicker) appPicker.value = hex;
+localStorage.setItem(KEY_BG, hex);
+localStorage.setItem(KEY_APP, hex);
+}
+
+window.setFaceBgColor = applyUnifiedBg;
+window.setAppBgColor = applyUnifiedBg;
+
+const saved = localStorage.getItem(KEY_APP) || localStorage.getItem(KEY_BG);
+if (saved) {
+applyUnifiedBg(saved);
+}
+
+document.addEventListener("input", (e) => {
+if (e.target && (e.target.id === "faceBgPicker" || e.target.id === "appBgPicker")) {
+  applyUnifiedBg(e.target.value);
+}
+});
+})();
+</script>
+
+
+
+
+<script id="deskBuddyWakeGateV3">
+(() => {
+  const origFetch = window.fetch.bind(window);
+  window.fetch = async function(url, opts) {
+    const res = await origFetch(url, opts);
+    if (typeof url === "string" && url.includes("/api/transcribe")) {
+      res.clone().json().then((data) => {
+        const text = (data && data.text ? String(data.text) : "").trim();
+        if (!text) return;
+        const nameEl = document.querySelector("#companionNameInput, input[value=\"david\"]");
+        const wakeName = ((nameEl && nameEl.value) || "david").trim().toLowerCase();
+        const inputEl = document.querySelector("input[placeholder*=\"Talk or type\"], #chatInput, #messageInput");
+        const escaped = wakeName.replace(/[-/\\^$*+?.()[\]{}]/g, "\\
+
+
+
+
+<script id="deskBuddyHardGate">
+(() => {
+  const AUTO_KEY = "desk_buddy_autosend_v1";
+  const VOICE_KEY = "desk_buddy_voice_v1";
+  const TRIG_KEY = "desk_buddy_trigger_word_v1";
+
+  function findAutoCheckbox() {
+    return document.getElementById("autoSendVoice") ||
+      Array.from(document.querySelectorAll('input[type="checkbox"]')).find((cb) =>
+        (cb.parentElement?.textContent || "").toLowerCase().includes("auto-send")
+
+  }
+
+  function findVoiceSelect() {
+    return Array.from(document.querySelectorAll("select")).find((s) => {
+      const box = (s.closest(".ctrl-box, .card, div")?.textContent || "").toLowerCase();
+      return box.includes("voice output") || s.id.toLowerCase().includes("voice");
+    });
+  }
+
+  function findCompanionName() {
+    const el = document.getElementById("companionNameInput") ||
+      Array.from(document.querySelectorAll('input[type="text"], input:not([type])')).find((i) =>
+        (i.closest(".ctrl-box, .card, div")?.textContent || "").toLowerCase().includes("companion name")
+
+    return ((el && el.value) || "david").trim().toLowerCase();
+  }
+
+  function findTriggerWord() {
+    const el = document.getElementById("triggerWordInput");
+    return ((el && el.value) || "").trim().toLowerCase();
+  }
+
+  function findChatInput() {
+    return document.querySelector('input[placeholder*="Talk or type"], #chatInput, #messageInput, textarea');
+  }
+
+  function containsWord(text, needle) {
+    if (!needle) return true;
+    const t = String(text || "").toLowerCase();
+    const n = String(needle || "").toLowerCase();
+    return t.includes(n) || t.split(/[^a-z0-9]+/).includes(n);
+  }
+
+  function applyAutoSendDefault() {
+    const cb = findAutoCheckbox();
+    if (!cb) return;
+    const saved = localStorage.getItem(AUTO_KEY);
+    if (saved === null) {
+      cb.checked = true;
+      localStorage.setItem(AUTO_KEY, "1");
+    } else {
+      cb.checked = saved === "1";
+    }
+    if (!cb.dataset.hgBound) {
+      cb.dataset.hgBound = "1";
+      cb.addEventListener("change", () => localStorage.setItem(AUTO_KEY, cb.checked ? "1" : "0"));
+    }
+  }
+
+  function applyVoicePersistence() {
+    const sel = findVoiceSelect();
+    if (!sel || !sel.options.length) return;
+    const saved = localStorage.getItem(VOICE_KEY);
+    if (saved) {
+      const match = Array.from(sel.options).find((o) => o.value === saved || o.text === saved);
+      if (match && sel.value !== match.value) {
+        sel.value = match.value;
+        sel.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    }
+    if (!sel.dataset.hgBound) {
+      sel.dataset.hgBound = "1";
+      sel.addEventListener("change", () => localStorage.setItem(VOICE_KEY, sel.value));
+    }
+  }
+
+  // Re-assert Auto-send and Voice after async /api/voices or UI renders
+  const origFetch = window.fetch.bind(window);
+  window.fetch = async function(url, opts) {
+    const res = await origFetch(url, opts);
+
+    if (typeof url === "string" && url.includes("/api/voices")) {
+      setTimeout(applyVoicePersistence, 100);
+    }
+
+    if (typeof url === "string" && url.includes("/api/transcribe")) {
+      res.clone().json().then((data) => {
+        const input = findChatInput();
+        const text = (data && data.text ? String(data.text) : "").trim();
+        if (!input || !text) return;
+        const name = findCompanionName();
+        const trig = findTriggerWord();
+        if (!containsWord(text, name) || !containsWord(text, trig)) {
+          input.value = "";
+          input.dataset.hgBlocked = "1";
+          input.placeholder = "Blocked (missing wake word)...";
+          return;
+        }
+        input.dataset.hgBlocked = "0";
+        input.value = text;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        const cb = findAutoCheckbox();
+        if (cb && cb.checked) {
+          const sendBtn = Array.from(document.querySelectorAll("button")).find((b) => b.textContent.trim() === "Send");
+          if (sendBtn) setTimeout(() => sendBtn.click(), 80);
+        }
+      }).catch(() => {});
+    }
+
+    return res;
+  };
+
+  // Gate Send button clicks so non-wake text cannot slip through
+  document.addEventListener("click", (e) => {
+    const btn = e.target && e.target.closest("button");
+    if (!btn || btn.textContent.trim() !== "Send") return;
+    const input = findChatInput();
+    if (!input) return;
+    const text = (input.value || "").trim();
+    if (!text) return;
+    const name = findCompanionName();
+    const trig = findTriggerWord();
+    if (!containsWord(text, name) || !containsWord(text, trig)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      input.value = "";
+      input.placeholder = "Blocked (no Companion Name)...";
+    }
+  }, true);
+
+  let ticks = 0;
+  const timer = setInterval(() => {
+    ticks++;
+    applyAutoSendDefault();
+    applyVoicePersistence();
+    if (ticks > 40) clearInterval(timer);
+  }, 250);
+})();
+</script>
+<script id="deskBuddySaveState">
+(() => {
+  const STATE_KEY = "desk_buddy_state_v1";
+  let applying = false;
+
+  function getVoiceSelect() {
+    return Array.from(document.querySelectorAll("select")).find((s) => {
+      const ctx = (s.closest(".ctrl-box, .card, div")?.textContent || "").toLowerCase();
+      return ctx.includes("voice output") || s.id.toLowerCase().includes("voice");
+    });
+  }
+
+  function getModelSelect() {
+    return Array.from(document.querySelectorAll("select")).find((s) =>
+      Array.from(s.options).some((o) => /llama3\.2|deepseek-r1|llava/i.test(o.value || o.text))
+
+  }
+
+  function getAutoCheckbox() {
+    return document.getElementById("autoSendVoice") ||
+      Array.from(document.querySelectorAll('input[type="checkbox"]')).find((cb) =>
+        (cb.parentElement?.textContent || "").toLowerCase().includes("auto-send")
+
+  }
+
+  function collectState() {
+    const vSel = getVoiceSelect();
+    const mSel = getModelSelect();
+    const autoCb = getAutoCheckbox();
+    const nameEl = document.getElementById("companionNameInput");
+    const trigEl = document.getElementById("triggerWordInput");
+    const bgEl = document.getElementById("unifiedBgPicker");
+    const faceEl = document.getElementById("faceColorPicker");
+    const idleEl = document.getElementById("stopIdleBtn");
+    return {
+      voice: vSel ? vSel.value : "",
+      model: mSel ? mSel.value : "",
+      autoSend: autoCb ? !!autoCb.checked : true,
+      companionName: nameEl ? nameEl.value : "",
+      triggerWord: trigEl ? trigEl.value : "",
+      unifiedBg: bgEl ? bgEl.value : "",
+      faceColor: faceEl ? faceEl.value : "",
+      idlePaused: idleEl ? /resume/i.test(idleEl.textContent || "") : false,
+      savedAt: Date.now()
+    };
+  }
+
+  function applyState(st) {
+    if (!st || typeof st !== "object") return;
+    applying = true;
+    try {
+      const autoCb = getAutoCheckbox();
+      if (autoCb && typeof st.autoSend === "boolean") {
+        autoCb.checked = st.autoSend;
+        localStorage.setItem("desk_buddy_autosend_v1", st.autoSend ? "1" : "0");
+      }
+      const vSel = getVoiceSelect();
+      if (vSel && st.voice && vSel.options.length) {
+        const opt = Array.from(vSel.options).find((o) => o.value === st.voice || o.text === st.voice);
+        if (opt && vSel.value !== opt.value) {
+          vSel.value = opt.value;
+          vSel.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        localStorage.setItem("desk_buddy_voice_v1", st.voice);
+      }
+      const mSel = getModelSelect();
+      if (mSel && st.model && mSel.options.length) {
+        const opt = Array.from(mSel.options).find((o) => o.value === st.model || o.text === st.model);
+        if (opt && mSel.value !== opt.value) {
+          mSel.value = opt.value;
+          mSel.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      }
+      if (st.unifiedBg && typeof window.setUnifiedBg === "function") window.setUnifiedBg(st.unifiedBg);
+      if (st.faceColor && typeof window.setFaceColor === "function") window.setFaceColor(st.faceColor);
+    } finally {
+      setTimeout(() => { applying = false; }, 120);
+    }
+  }
+
+  window.saveBuddyState = async function() {
+    const st = collectState();
+    try { localStorage.setItem(STATE_KEY, JSON.stringify(st)); } catch (_) {}
+    try {
+      await fetch("/api/state", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(st)
+      });
+    } catch (_) {}
+    const btn = document.getElementById("saveStateBtn");
+    if (btn) {
+      const prev = btn.textContent;
+      btn.textContent = "Saved";
+      setTimeout(() => { btn.textContent = prev || "Save State"; }, 1200);
+    }
+  };
+
+  async function hydrate() {
+    let st = null;
+    try { st = JSON.parse(localStorage.getItem(STATE_KEY) || "null"); } catch (_) {}
+    try {
+      const res = await fetch("/api/state");
+      if (res.ok) {
+        const disk = await res.json();
+        if (disk && (!st || (disk.savedAt || 0) >= (st.savedAt || 0))) st = disk;
+      }
+    } catch (_) {}
+    if (!st) return;
+    applyState(st);
+    const vSel = getVoiceSelect();
+    if (vSel && !vSel.dataset.dbObs) {
+      vSel.dataset.dbObs = "1";
+      const obs = new MutationObserver(() => {
+        if (!applying) applyState(st);
+      });
+      obs.observe(vSel, { childList: true, subtree: true });
+    }
+  }
+
+  setTimeout(hydrate, 300);
+  setTimeout(hydrate, 1200);
+})();
+</script>
+<script id="deskBuddyEspPushHook">
+(() => {
+const ESP_KEY = "desk_buddy_esp_ip_v1";
+const ipEl = document.getElementById("espIpInput");
+if (ipEl) {
+try {
+  const saved = localStorage.getItem(ESP_KEY);
+  if (saved) ipEl.value = saved;
+  ipEl.addEventListener("change", () => localStorage.setItem(ESP_KEY, ipEl.value.trim()));
+} catch (_) {}
+}
+
+const origSave = window.saveBuddyState;
+window.saveBuddyState = async function() {
+if (typeof origSave === "function") await origSave();
+const btn = document.getElementById("saveStateBtn");
+const espIp = (document.getElementById("espIpInput")?.value || "").trim();
+let state = {};
+try { state = JSON.parse(localStorage.getItem("desk_buddy_state_v1") || "{}"); } catch (_) {}
+try {
+  const r = await fetch("/api/esp/push", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ espIp, state })
+  });
+  const out = await r.json();
+  if (btn) btn.textContent = out.ok ? (espIp ? "Saved + ESP" : "Saved (Staged)") : "Saved (ESP err)";
+} catch (_) {
+  if (btn) btn.textContent = "Saved (Local)";
+}
+setTimeout(() => { if (btn) btn.textContent = "Save State"; }, 1800);
+};
+})();
+</script>
+<div id="saveStateDock">
+  <input id="espIpInput" type="text" placeholder="ESP IP (optional)" style="width:140px;font-size:11px;padding:5px 8px;" />
+  <button id="saveStateBtn" type="button" onclick="saveBuddyState()">Save State</button>
+</div>
+<script id="deskBuddyAutoListenWake">
+(() => {
+const STOP_KEY = "desk_buddy_user_stopped_listen_v1";
+let armedFollowUp = false;
+
+function getListenBtn() {
+return document.getElementById("listenBtn") ||
+  Array.from(document.querySelectorAll("button")).find((b) =>
+    /^(start|stop) listening$/i.test((b.textContent || "").trim())
+
+}
+
+function isListeningUi() {
+const btn = getListenBtn();
+return !!(btn && /stop listening/i.test(btn.textContent || ""));
+}
+
+function getCompanionName() {
+const el = document.getElementById("companionNameInput");
+return ((el && el.value) || "david").trim().toLowerCase();
+}
+
+function speakPrompt(text) {
+if ("speechSynthesis" in window) {
+  try {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    window.speechSynthesis.speak(u);
+  } catch (_) {}
+}
+}
+
+// Track explicit user shut-off so reload/hydration doesn't fight a manual stop
+document.addEventListener("click", (e) => {
+const btn = e.target && e.target.closest("button");
+if (!btn) return;
+if (/stop listening/i.test(btn.textContent || "")) {
+  try { localStorage.setItem(STOP_KEY, "1"); } catch (_) {}
+} else if (/start listening/i.test(btn.textContent || "")) {
+  try { localStorage.removeItem(STOP_KEY); } catch (_) {}
+}
+}, true);
+
+// Auto-start listening once after initial load unless user explicitly stopped it
+setTimeout(() => {
+try {
+  if (localStorage.getItem(STOP_KEY) === "1") return;
+} catch (_) {}
+const btn = getListenBtn();
+if (btn && /start listening/i.test(btn.textContent || "")) {
+  btn.click();
+}
+}, 1400);
+
+// Handle bare wake word ("David") -> "What now?" and arm 1 follow-up capture
+const origFetch = window.fetch.bind(window);
+window.fetch = async function(url, opts) {
+const res = await origFetch(url, opts);
+if (typeof url === "string" && url.includes("/api/transcribe")) {
+  res.clone().json().then((data) => {
+    const raw = (data && data.text ? String(data.text) : "").trim();
+    if (!raw) return;
+    const cleaned = raw.toLowerCase().replace(/[^a-z0-9s]/g, " ").trim();
+    const name = getCompanionName();
+    const input = document.querySelector('input[placeholder*="Talk or type"], #chatInput, #messageInput, textarea');
+
+    if (name && cleaned === name) {
+      armedFollowUp = true;
+      if (input) {
+        input.value = "";
+        input.placeholder = "What now? (say your request)";
+      }
+      speakPrompt("What now?");
+      return;
+    }
+
+    if (armedFollowUp) {
+      armedFollowUp = false;
+      if (input) {
+        input.value = raw;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      const sendBtn = Array.from(document.querySelectorAll("button")).find((b) => b.textContent.trim() === "Send");
+      if (sendBtn) setTimeout(() => sendBtn.click(), 80);
+    }
+  }).catch(() => {});
+}
+return res;
+};
+})();
+</script>
+<script id="deskBuddyBgSafeFix">
+(() => {
+const KEY = "desk_buddy_unified_bg_v1";
+function paintBg(hex) {
+try {
+  if (!hex || !/^#[0-9a-fA-F]{6}$/.test(hex)) return;
+  document.documentElement.style.setProperty("--bg", hex, "important");
+  document.documentElement.style.setProperty("--buddy-bg", hex, "important");
+  document.body.style.setProperty("background", hex, "important");
+  document.body.style.setProperty("background-color", hex, "important");
+  document.querySelectorAll("#faceScreen, .screen-box, .app-shell, .layout").forEach((el) => {
+    el.style.setProperty("background", hex, "important");
+    el.style.setProperty("background-color", hex, "important");
+  });
+  const picker = document.getElementById("unifiedBgPicker");
+  if (picker && picker.value.toLowerCase() !== hex.toLowerCase()) picker.value = hex;
+  localStorage.setItem(KEY, hex);
+} catch (_) {}
+}
+window.setUnifiedBg = paintBg;
+window.setFaceBgColor = paintBg;
+window.setAppBgColor = paintBg;
+document.addEventListener("input", (e) => {
+if (e.target && e.target.id === "unifiedBgPicker") paintBg(e.target.value);
+}, true);
+document.addEventListener("change", (e) => {
+if (e.target && e.target.id === "unifiedBgPicker") paintBg(e.target.value);
+}, true);
+try {
+const saved = localStorage.getItem(KEY);
+if (saved) paintBg(saved);
+} catch (_) {}
+})();
+</script>
+<script id="deskBuddyColorPersist">
+(() => {
+const FACE_KEY = "desk_buddy_face_color_v1";
+const BG_KEY = "desk_buddy_unified_bg_v1";
+
+function paintFace(hex) {
+if (!/^#[0-9a-fA-F]{6}$/.test(hex)) return;
+document.documentElement.style.setProperty("--face-color", hex);
+const picker = document.getElementById("faceColorPicker");
+if (picker && picker.value.toLowerCase() !== hex.toLowerCase()) picker.value = hex;
+try { localStorage.setItem(FACE_KEY, hex); } catch (_) {}
+}
+
+function paintBg(hex) {
+if (!/^#[0-9a-fA-F]{6}$/.test(hex)) return;
+document.documentElement.style.setProperty("--bg", hex, "important");
+document.documentElement.style.setProperty("--buddy-bg", hex, "important");
+document.body.style.setProperty("background", hex, "important");
+document.body.style.setProperty("background-color", hex, "important");
+document.querySelectorAll("#faceScreen, .screen-box, .app-shell, .layout").forEach((el) => {
+  el.style.setProperty("background", hex, "important");
+  el.style.setProperty("background-color", hex, "important");
+});
+const picker = document.getElementById("unifiedBgPicker");
+if (picker && picker.value.toLowerCase() !== hex.toLowerCase()) picker.value = hex;
+try { localStorage.setItem(BG_KEY, hex); } catch (_) {}
+}
+
+window.setFaceColor = paintFace;
+window.setUnifiedBg = paintBg;
+window.setFaceBgColor = paintBg;
+window.setAppBgColor = paintBg;
+
+document.addEventListener("input", (e) => {
+const t = e.target;
+if (!t) return;
+if (t.id === "faceColorPicker") paintFace(t.value);
+if (t.id === "unifiedBgPicker") paintBg(t.value);
+}, true);
+
+document.addEventListener("change", (e) => {
+const t = e.target;
+if (!t) return;
+if (t.id === "faceColorPicker") paintFace(t.value);
+if (t.id === "unifiedBgPicker") paintBg(t.value);
+}, true);
+
+async function restoreColors() {
+let face = null, bg = null;
+try {
+  face = localStorage.getItem(FACE_KEY);
+  bg = localStorage.getItem(BG_KEY);
+} catch (_) {}
+try {
+  const r = await fetch("/api/state");
+  if (r.ok) {
+    const st = await r.json();
+    if (st && st.faceColor) face = st.faceColor;
+    if (st && st.unifiedBg) bg = st.unifiedBg;
+  }
+} catch (_) {}
+if (face) paintFace(face);
+if (bg) paintBg(bg);
+}
+
+restoreColors();
+setTimeout(restoreColors, 400);
+setTimeout(restoreColors, 1400);
+})();
+</script>
+
+          return;
+        }
+      }).catch(() => {});
+    }
+    return res;
+  };
+})();
+</script>
+
+<script id="deskBuddyHideTailScript">
+(() => {
+const scrub = () => {
+const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT);
+let n;
+while ((n = walker.nextNode())) {
+  const v = n.nodeValue || "";
+  if (v.includes("catch(() => {})") && v.includes("return res")) {
+    n.nodeValue = "";
+  }
+}
+};
+if (document.readyState === "loading") {
+document.addEventListener("DOMContentLoaded", scrub, { once: true });
+} else {
+scrub();
+}
+new MutationObserver(scrub).observe(document.documentElement, { childList: true, subtree: true });
+})();
+</script>
+
+
+
+
+
+<script id="deskBuddyCanvasGlowHook">
+(() => {
+const proto = CanvasRenderingContext2D.prototype;
+if (proto.__dbNoGlowPatched) return;
+Object.defineProperty(proto, "__dbNoGlowPatched", { value: true });
+
+const desc = Object.getOwnPropertyDescriptor(proto, "shadowBlur");
+if (desc && desc.set) {
+Object.defineProperty(proto, "shadowBlur", {
+  get() { return 0; },
+  set(_) { return desc.set.call(this, 0); }
+});
+}
+
+for (const fnName of ["fill", "stroke"]) {
+if (typeof proto[fnName] === "function") {
+  const orig = proto[fnName];
+  proto[fnName] = function(...args) {
+    try {
+      this.shadowBlur = 0;
+      this.shadowColor = "transparent";
+    } catch (_) {}
+    return orig.apply(this, args);
+  };
+}
+}
+})();
+</script>
+
+<script id="deskBuddySseBridge">
+(() => {
+  if (window.__dbSseWired) return;
+  window.__dbSseWired = true;
+
+  const WAKE_WINDOW_MS = 8000;
+  let wakeUntil = 0;
+
+  const escapeRegex = (s) => s.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\</body>");
+
+  const getWakeName = () => {
+    const inp = document.querySelector('#companionName, input[placeholder*="Name"]');
+    const raw = (window.__companionName || (inp && inp.value) || "David").trim();
+    return raw || "David";
+  };
+
+  const hasWakeWord = (text) => {
+    const name = escapeRegex(getWakeName());
+    return new RegExp("\\b" + name + "\\b", "i").test(text);
+  };
+
+  const findChatInput = () =>
+    document.querySelector('input[placeholder*="Talk"], textarea[placeholder*="Talk"], #chatInput, #promptInput');
+
+  const findSendBtn = () =>
+    document.getElementById("sendBtn") ||
+    Array.from(document.querySelectorAll("button")).find((b) => (b.textContent || "").trim() === "Send");
+
+  let es;
+  const connect = () => {
+    try { es = new EventSource("/api/events"); } catch (_) { return; }
+
+    es.addEventListener("wake_hit", () => {
+      wakeUntil = Date.now() + WAKE_WINDOW_MS;
+      if (typeof window.setExpression === "function") window.setExpression("thinking");
+    });
+
+    es.addEventListener("transcript", (ev) => {
+      try {
+        const d = JSON.parse(ev.data || "{}");
+        const text = (d.text || "").trim();
+        if (!text) return;
+
+        const inWindow = Date.now() < wakeUntil;
+        const woke = hasWakeWord(text);
+        if (!woke && !inWindow) return;
+
+        wakeUntil = Date.now() + WAKE_WINDOW_MS;
+        const input = findChatInput();
+        if (input) {
+          input.value = text;
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        const autoSend = document.getElementById("autoSendVoice") ||
+          Array.from(document.querySelectorAll('input[type="checkbox"]')).find((cb) =>
+            /auto-?send/i.test(cb.parentElement ? cb.parentElement.textContent : "")
+          );
+        if (autoSend && autoSend.checked) {
+          const send = findSendBtn();
+          if (send) send.click();
+        }
+      } catch (_) {}
+    });
+
+    es.onerror = () => {
+      try { es.close(); } catch (_) {}
+      setTimeout(connect, 2000);
+    };
+  };
+
+  connect();
+})();
+</script>
+</body>
+</html>
