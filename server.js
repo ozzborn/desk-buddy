@@ -293,9 +293,12 @@ app.post("/api/transcribe", (req, res) => {
   const garvussBin = "C:\\Users\\ozzbo\\OneDrive\\Desktop\\GarvussProject\\bin";
   const ffmpegCandidates = [
     path.join(__dirname, "tts", "ffmpeg.exe"),
-    path.join(garvussBin, "ffmpeg.exe")
+    path.join(garvussBin, "ffmpeg.exe"),
+    "/usr/bin/ffmpeg",
+    "/usr/local/bin/ffmpeg",
+    "ffmpeg"
   ];
-  const ffmpegExe = ffmpegCandidates.find((p) => fs.existsSync(p));
+  const ffmpegExe = ffmpegCandidates.find((p) => p === "ffmpeg" || fs.existsSync(p));
 
   const whisperCandidates = [
     path.join(__dirname, "tts", "whisper-cli.exe"),
