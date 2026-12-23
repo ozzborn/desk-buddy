@@ -40,7 +40,13 @@ def is_buddy_speaking() -> bool:
 
 def main():
     wake = WakeModel(vad_threshold=0.4)
-    vad = load_silero_vad()
+    try:
+        vad = load_silero_vad()
+        use_torch_vad = True
+    except AttributeError:
+        vad = None
+        use_torch_vad = False
+        print("[listen_worker] torch.jit.load unavailable; using RMS energy VAD fallback.")
     stt = WhisperModel(WHISPER_MODEL, device="cpu", compute_type="int8")
 
     state = "IDLE"  # IDLE -> RECORDING
@@ -63,7 +69,11 @@ def main():
             now = time.monotonic()
 
             audio_f32 = pcm.astype(np.float32) / 32768.0
-            vad_prob = float(vad(torch.from_numpy(audio_f32), SAMPLE_RATE).item())
+            if use_torch_vad:
+                vad_prob = float(vad(torch.from_numpy(audio_f32), SAMPLE_RATE).item())
+            else:
+                rms = float(np.sqrt(np.mean(audio_f32 * audio_f32))) if audio_f32.size else 0.0
+                vad_prob = min(1.0, rms * 18.0)
 
             if is_buddy_speaking():
                 if vad_prob >= 0.65:
