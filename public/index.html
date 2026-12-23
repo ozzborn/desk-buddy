@@ -542,6 +542,10 @@ box-shadow: none !important;
         <button id="listenBtn" onclick="toggleListening()">Start Listening</button>
         <button id="camBtn" onclick="toggleCamera()">Toggle Camera</button>
         <label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;"><input type="checkbox" id="autoSendVoice"> Auto-send</label>
+<label style="display:inline-flex;align-items:center;gap:6px;margin-left:10px;cursor:pointer;">
+  <input type="checkbox" id="alwaysListenChk" />
+  <span>Always Listening</span>
+</label>
 <button id="stopIdleBtn" type="button" onclick="toggleIdleMode()">Stop Idle</button>
         <button id="jokeBtn" type="button" onclick="speakTechDadJoke()">Tech Joke</button>
         <span id="audioMeterWrap" style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);">
@@ -2181,7 +2185,75 @@ if (typeof proto[fnName] === "function") {
   const WAKE_WINDOW_MS = 8000;
   let wakeUntil = 0;
 
-  const escapeRegex = (s) => s.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\</body>");
+  const escapeRegex = (s) => s.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\
+<script>
+(() => {
+  const chk = document.getElementById("alwaysListenChk");
+  const listenBtn = document.getElementById("listenBtn");
+  if (!chk || !listenBtn) return;
+
+  const STORAGE_KEY = "deskBuddyAlwaysListen";
+  chk.checked = localStorage.getItem(STORAGE_KEY) === "1";
+
+  function stopBrowserAudio() {
+    document.querySelectorAll("audio").forEach((el) => {
+      try { el.pause(); el.currentTime = 0; } catch {}
+    });
+    if ("speechSynthesis" in window) {
+      try { window.speechSynthesis.cancel(); } catch {}
+    }
+  }
+
+  function ensureListening() {
+    if (!chk.checked) return;
+    const label = (listenBtn.textContent || "").toLowerCase();
+    if (label.includes("start")) {
+      listenBtn.click();
+    }
+  }
+
+  chk.addEventListener("change", () => {
+    localStorage.setItem(STORAGE_KEY, chk.checked ? "1" : "0");
+    if (chk.checked) {
+      ensureListening();
+    } else {
+      const label = (listenBtn.textContent || "").toLowerCase();
+      if (label.includes("stop")) listenBtn.click();
+    }
+  });
+
+  // Re-arm listening after TTS/response settles when Always Listening is enabled
+  const origFetch = window.fetch.bind(window);
+  window.fetch = async (...args) => {
+    const res = await origFetch(...args);
+    const url = typeof args[0] === "string" ? args[0] : (args[0]?.url || "");
+    if (chk.checked && (url.includes("/api/chat") || url.includes("/api/speak") || url.includes("/api/transcribe"))) {
+      setTimeout(ensureListening, 600);
+    }
+    return res;
+  };
+
+  // Hook SSE barge_in if EventSource is used on /api/events
+  const OrigES = window.EventSource;
+  if (OrigES && !window.__deskBuddyAlwaysListenES) {
+    window.__deskBuddyAlwaysListenES = true;
+    window.EventSource = function(url, opts) {
+      const es = new OrigES(url, opts);
+      es.addEventListener("barge_in", () => {
+        stopBrowserAudio();
+        ensureListening();
+      });
+      return es;
+    };
+  }
+
+  if (chk.checked) {
+    setTimeout(ensureListening, 800);
+  }
+})();
+</script>
+
+</body>");
 
   const getWakeName = () => {
     const inp = document.querySelector('#companionName, input[placeholder*="Name"]');
