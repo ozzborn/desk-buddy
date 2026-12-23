@@ -546,6 +546,10 @@ box-shadow: none !important;
   <input type="checkbox" id="alwaysListenChk" />
   <span>Always Listening</span>
 </label>
+<span id="workerStatusBadge" style="display:inline-flex;align-items:center;gap:6px;margin-left:10px;padding:3px 9px;border-radius:999px;font-size:12px;border:1px solid #39414a;background:#11161b;color:#9aa5b1;">
+  <span id="workerStatusDot" style="width:8px;height:8px;border-radius:50%;background:#6b7280;display:inline-block;"></span>
+  <span id="workerStatusText">Worker: Checking...</span>
+</span>
 <button id="stopIdleBtn" type="button" onclick="toggleIdleMode()">Stop Idle</button>
         <button id="jokeBtn" type="button" onclick="speakTechDadJoke()">Tech Joke</button>
         <span id="audioMeterWrap" style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);">
@@ -2250,6 +2254,80 @@ if (typeof proto[fnName] === "function") {
   if (chk.checked) {
     setTimeout(ensureListening, 800);
   }
+})();
+</script>
+
+
+<script>
+(() => {
+  const badge = document.getElementById("workerStatusBadge");
+  const dot = document.getElementById("workerStatusDot");
+  const textEl = document.getElementById("workerStatusText");
+  const chk = document.getElementById("alwaysListenChk");
+  if (!badge || !dot || !textEl) return;
+
+  function setWorkerBadge(mode, label, color) {
+    textEl.textContent = label;
+    dot.style.background = color;
+    badge.dataset.mode = mode;
+  }
+
+  async function refreshWorkerState() {
+    try {
+      const r = await fetch("/api/state", { cache: "no-store" });
+      if (!r.ok) throw new Error("bad status");
+      const st = await r.json();
+      if (chk && typeof st.alwaysListening === "boolean") {
+        chk.checked = st.alwaysListening;
+      }
+      if (st.speaking) {
+        setWorkerBadge("speaking", `Worker: Speaking (${st.companionName || "call"})`, "#a855f7");
+      } else if (st.alwaysListening) {
+        setWorkerBadge("ready", `Worker: Wake Ready (${st.companionName || "call"})`, "#7fff00");
+      } else {
+        setWorkerBadge("standby", "Worker: Standby", "#eab308");
+      }
+    } catch {
+      setWorkerBadge("offline", "Worker: Offline", "#ef4444");
+    }
+  }
+
+  if (chk) {
+    chk.addEventListener("change", async () => {
+      const nameInput = document.querySelector('input[placeholder*="Name"], #companionNameInput');
+      const companionName = (nameInput && nameInput.value ? nameInput.value : "call").trim().toLowerCase() || "call";
+      try {
+        await fetch("/api/listen-mode", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ alwaysListening: chk.checked, companionName })
+        });
+      } catch {}
+      refreshWorkerState();
+    });
+  }
+
+  const OrigES = window.EventSource;
+  if (OrigES && !window.__deskBuddyWorkerBadgeES) {
+    window.__deskBuddyWorkerBadgeES = true;
+    const origWrap = window.EventSource;
+    window.EventSource = function(url, opts) {
+      const es = new origWrap(url, opts);
+      es.addEventListener("listen_mode", refreshWorkerState);
+      es.addEventListener("worker_mic", (ev) => {
+        try {
+          const d = JSON.parse(ev.data || "{}");
+          if (d.active) setWorkerBadge("capturing", "Worker: Capturing...", "#22d3ee");
+          else refreshWorkerState();
+        } catch { refreshWorkerState(); }
+      });
+      es.addEventListener("barge_in", () => setWorkerBadge("interrupt", "Worker: Interrupted", "#f97316"));
+      return es;
+    };
+  }
+
+  refreshWorkerState();
+  setInterval(refreshWorkerState, 4000);
 })();
 </script>
 
