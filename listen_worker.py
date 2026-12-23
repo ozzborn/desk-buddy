@@ -18,6 +18,8 @@ MAX_UTT_SEC = float(os.getenv("MAX_UTT_SEC", "15.0"))
 REFRACTORY_SEC = float(os.getenv("REFRACTORY_SEC", "2.0"))
 BACKEND_URL = os.getenv("BUDDY_URL", "http://127.0.0.1:3005")
 WHISPER_MODEL = os.getenv("WHISPER_MODEL", "base.en")
+WAKE_NAME = os.getenv("WAKE_NAME", "").strip().lower()
+USE_OWW = os.getenv("USE_OWW", "1") == "1"
 
 def to_wav_bytes(pcm_int16: np.ndarray) -> bytes:
     buf = io.BytesIO()
@@ -27,6 +29,19 @@ def to_wav_bytes(pcm_int16: np.ndarray) -> bytes:
         wf.setframerate(SAMPLE_RATE)
         wf.writeframes(pcm_int16.tobytes())
     return buf.getvalue()
+
+
+def get_buddy_config() -> tuple[bool, str]:
+    try:
+        r = requests.get(f"{BACKEND_URL}/api/state", timeout=0.4)
+        if r.ok:
+            data = r.json()
+            name = str(data.get("companionName") or data.get("name") or WAKE_NAME).strip().lower()
+            always = bool(data.get("alwaysListening", True))
+            return always, name
+    except Exception:
+        pass
+    return True, WAKE_NAME
 
 def is_buddy_speaking() -> bool:
     try:

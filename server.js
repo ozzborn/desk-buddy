@@ -541,6 +541,27 @@ app.get("/api/events", (req, res) => {
   sseClients.add(res);
   req.on("close", () => sseClients.delete(res));
 });
+let buddyRuntimeState = {
+  alwaysListening: false,
+  companionName: "call",
+  speaking: false,
+  idlePaused: false
+};
+
+app.get("/api/state", (req, res) => {
+  res.json(buddyRuntimeState);
+});
+
+app.post("/api/listen-mode", (req, res) => {
+  if (typeof req.body?.alwaysListening === "boolean") {
+    buddyRuntimeState.alwaysListening = req.body.alwaysListening;
+  }
+  if (typeof req.body?.companionName === "string" && req.body.companionName.trim()) {
+    buddyRuntimeState.companionName = req.body.companionName.trim().toLowerCase();
+  }
+  res.json({ ok: true, state: buddyRuntimeState });
+});
+
 app.post("/api/interrupt", (req, res) => {
   stopActiveTts();
   if (typeof broadcast === "function") {
