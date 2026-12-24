@@ -53,6 +53,23 @@ def is_buddy_speaking() -> bool:
         pass
     return False
 
+
+def _wav_bytes_to_float32_16k(wav_bytes: bytes) -> np.ndarray:
+    import io, wave
+    with wave.open(io.BytesIO(wav_bytes), "rb") as wf:
+        sr = wf.getframerate()
+        ch = wf.getnchannels()
+        frames = wf.readframes(wf.getnframes())
+    audio = np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
+    if ch > 1:
+        audio = audio.reshape(-1, ch).mean(axis=1)
+    if sr != SAMPLE_RATE and audio.size > 0:
+        new_len = int(round(audio.size * SAMPLE_RATE / sr))
+        x_old = np.linspace(0.0, 1.0, num=audio.size, endpoint=False)
+        x_new = np.linspace(0.0, 1.0, num=new_len, endpoint=False)
+        audio = np.interp(x_new, x_old, audio).astype(np.float32)
+    return audio
+
 def main():
     wake = WakeModel(vad_threshold=0.4)
     try:
@@ -137,7 +154,7 @@ def main():
 
                     wav_bytes = to_wav_bytes(full_pcm)
                     segments, _ = stt.transcribe(
-                        io.BytesIO(wav_bytes),
+            _wav_bytes_to_float32_16k(wav_bytes),
                         beam_size=3,
                         vad_filter=True,
                     )
