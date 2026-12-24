@@ -1,4 +1,4 @@
-# Desk BUDDy
+# Rivet
 
 Local voice-enabled AI companion running on Ubuntu with a Node.js/Express UI server (server.js), Ollama local inference, and a Python voice worker (listen_worker.py).
 
@@ -27,7 +27,7 @@ Open http://127.0.0.1:3005 in your browser.
 Save to ~/.local/share/applications/desk-buddy.desktop:
     [Desktop Entry]
     Type=Application
-    Name=Desk BUDDy
+    Name=Rivet
     Comment=Local AI Companion (Port 3005)
     Exec=bash -lc 'cd "$HOME/desk-buddy" && ./start-buddy.sh'
     Icon=/home/ozz-remote/desk-buddy/assets/desk-buddy.png

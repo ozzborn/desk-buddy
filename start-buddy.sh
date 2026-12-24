@@ -23,7 +23,7 @@ WORKER_PID=""
 
 cleanup() {
   echo ""
-  echo "Stopping Desk BUDDy..."
+  echo "Stopping Rivet..."
   if [[ -n "$WORKER_PID" ]] && kill -0 "$WORKER_PID" 2>/dev/null; then
     kill "$WORKER_PID" 2>/dev/null || true
   fi
@@ -34,7 +34,7 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-echo "Starting Desk BUDDy backend on ${BUDDY_URL}..."
+echo "Starting Rivet backend on ${BUDDY_URL}..."
 PORT="$PORT" node server.js > logs/server.log 2>&1 &
 SERVER_PID=$!
 
@@ -53,7 +53,7 @@ OLLAMA_MODEL="$OLLAMA_MODEL" \
   "$VENV_PYTHON" listen_worker.py > logs/worker.log 2>&1 &
 WORKER_PID=$!
 
-echo "Desk BUDDy running:"
+echo "Rivet running:"
 echo "  UI:     ${BUDDY_URL}"
 echo "  Logs:   logs/server.log | logs/worker.log"
 echo "  Press Ctrl+C to stop both processes."
