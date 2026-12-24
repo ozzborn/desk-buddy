@@ -162,11 +162,30 @@ def main():
                     print(f"[listen_worker] Transcript: {text!r}")
                     if text:
                         try:
+                            # 1. Notify UI via SSE (/api/worker-event)
                             requests.post(
-                                f"{BACKEND_URL}/api/chat",
-                                json={"message": text, "source": "wake_worker"},
-                                timeout=30,
+                                f"{BACKEND_URL}/api/worker-event",
+                                json={"event": "transcript", "data": {"text": text, "source": "wake_worker"}},
+                                timeout=3,
                             )
+                            # 2. Send to Ollama via /api/chat and print the reply
+                            r = requests.post(
+                                f"{BACKEND_URL}/api/chat",
+                                json={"message": text, "model": os.getenv("OLLAMA_MODEL", "llama3.2:latest"), "source": "wake_worker"},
+                                timeout=60,
+                            )
+                            print(f"[listen_worker] /api/chat -> {r.status_code}")
+                            if r.ok:
+                                reply = (r.json().get("reply") or "").strip()
+                                print(f"[listen_worker] Reply: {reply!r}")
+                                if reply:
+                                    requests.post(
+                                        f"{BACKEND_URL}/api/speak",
+                                        json={"text": reply},
+                                        timeout=60,
+                                    )
+                            else:
+                                print(f"[listen_worker] /api/chat error: {r.text[:300]}")
                         except Exception as exc:
                             print(f"[listen_worker] Post failed: {exc}")
 
