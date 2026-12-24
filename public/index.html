@@ -2457,65 +2457,6 @@ if (typeof proto[fnName] === "function") {
 })();
 </script>
 
-</body>"return raw || "David";
-  };
-
-  const hasWakeWord = (text) => {
-    const name = escapeRegex(getWakeName());
-    return new RegExp("\\b" + name + "\\b", "i").test(text);
-  };
-
-  const findChatInput = () =>
-    document.querySelector('input[placeholder*="Talk"], textarea[placeholder*="Talk"], #chatInput, #promptInput');
-
-  const findSendBtn = () =>
-    document.getElementById("sendBtn") ||
-    Array.from(document.querySelectorAll("button")).find((b) => (b.textContent || "").trim() === "Send");
-
-  let es;
-  const connect = () => {
-    try { es = new EventSource("/api/events"); } catch (_) { return; }
-
-    es.addEventListener("wake_hit", () => {
-      wakeUntil = Date.now() + WAKE_WINDOW_MS;
-      if (typeof window.setExpression === "function") window.setExpression("thinking");
-    });
-
-    es.addEventListener("transcript", (ev) => {
-      try {
-        const d = JSON.parse(ev.data || "{}");
-        const text = (d.text || "").trim();
-        if (!text) return;
-
-        const inWindow = Date.now() < wakeUntil;
-        const woke = hasWakeWord(text);
-        if (!woke && !inWindow) return;
-
-        wakeUntil = Date.now() + WAKE_WINDOW_MS;
-        const input = findChatInput();
-        if (input) {
-          input.value = text;
-          input.dispatchEvent(new Event("input", { bubbles: true }));
-        }
-        const autoSend = document.getElementById("autoSendVoice") ||
-          Array.from(document.querySelectorAll('input[type="checkbox"]')).find((cb) =>
-            /auto-?send/i.test(cb.parentElement ? cb.parentElement.textContent : "")
-          );
-        if (autoSend && autoSend.checked) {
-          const send = findSendBtn();
-          if (send) send.click();
-        }
-      } catch (_) {}
-    });
-
-    es.onerror = () => {
-      try { es.close(); } catch (_) {}
-      setTimeout(connect, 2000);
-    };
-  };
-
-  connect();
-})();
-</script>
+</body></script>
 </body>
 </html>
