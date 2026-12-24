@@ -2331,12 +2331,45 @@ if (typeof proto[fnName] === "function") {
 })();
 </script>
 
-</body>");
 
-  const getWakeName = () => {
-    const inp = document.querySelector('#companionName, input[placeholder*="Name"]');
-    const raw = (window.__companionName || (inp && inp.value) || "David").trim();
-    return raw || "David";
+<script>
+(() => {
+  if (window.__deskBuddyNameSyncBound) return;
+  window.__deskBuddyNameSyncBound = true;
+
+  const findNameInput = () =>
+    document.querySelector('#companionName, #companionNameInput, input[placeholder*="Name"]');
+
+  async function syncNameToBackend() {
+    const inp = findNameInput();
+    const name = ((inp && inp.value) || "david").trim().toLowerCase() || "david";
+    const chk = document.getElementById("alwaysListenChk");
+    const alwaysListening = chk ? !!chk.checked : true;
+    try {
+      await fetch("/api/listen-mode", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ alwaysListening, companionName: name })
+      });
+      const txt = document.getElementById("workerStatusText");
+      if (txt && alwaysListening) txt.textContent = `Worker: Wake Ready (${name})`;
+    } catch {}
+  }
+
+  document.addEventListener("click", (ev) => {
+    const btn = ev.target.closest("button");
+    if (!btn) return;
+    if ((btn.textContent || "").trim() === "Save") {
+      setTimeout(syncNameToBackend, 50);
+    }
+  });
+
+  const inp = findNameInput();
+  if (inp) inp.addEventListener("change", syncNameToBackend);
+})();
+</script>
+
+</body>"return raw || "David";
   };
 
   const hasWakeWord = (text) => {
