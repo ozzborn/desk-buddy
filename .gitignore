@@ -10,3 +10,7 @@ __pycache__/
 tts/ffmpeg.exe
 tts/*.bin
 tts/*.onnx
+
+# Runtime & local artifacts
+*.wav
+*.pyc

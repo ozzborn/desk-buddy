@@ -546,6 +546,10 @@ box-shadow: none !important;
   <input type="checkbox" id="alwaysListenChk" />
   <span>Always Listening</span>
 </label>
+<label style="display:inline-flex;align-items:center;gap:6px;margin-left:10px;cursor:pointer;">
+  <input type="checkbox" id="internetAccessChk" />
+  <span>Allow Internet</span>
+</label>
 <span id="workerStatusBadge" style="display:inline-flex;align-items:center;gap:6px;margin-left:10px;padding:3px 9px;border-radius:999px;font-size:12px;border:1px solid #39414a;background:#11161b;color:#9aa5b1;">
   <span id="workerStatusDot" style="width:8px;height:8px;border-radius:50%;background:#6b7280;display:inline-block;"></span>
   <span id="workerStatusText">Worker: Checking...</span>
@@ -2366,6 +2370,90 @@ if (typeof proto[fnName] === "function") {
 
   const inp = findNameInput();
   if (inp) inp.addEventListener("change", syncNameToBackend);
+})();
+</script>
+
+
+<script>
+(() => {
+  const netChk = document.getElementById("internetAccessChk");
+  if (!netChk || window.__deskBuddyNetBound) return;
+  window.__deskBuddyNetBound = true;
+  fetch("/api/state", { cache: "no-store" })
+    .then((r) => r.ok ? r.json() : null)
+    .then((st) => { if (st && typeof st.internetAccess === "boolean") netChk.checked = st.internetAccess; })
+    .catch(() => {});
+  netChk.addEventListener("change", async () => {
+    try {
+      await fetch("/api/listen-mode", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ internetAccess: netChk.checked })
+      });
+    } catch {}
+  });
+})();
+</script>
+
+
+<script>
+(() => {
+  if (window.__deskBuddyVoiceTurnBound) return;
+  window.__deskBuddyVoiceTurnBound = true;
+
+  function findChatContainer() {
+    return (
+      document.getElementById("chatMessages") ||
+      document.getElementById("chatHistory") ||
+      document.getElementById("messages") ||
+      Array.from(document.querySelectorAll("div")).find((el) =>
+        el.textContent && el.textContent.includes("Hey, call. Can you hear me?")
+      )?.parentElement
+    );
+  }
+
+  function appendVoiceBubble(role, text) {
+    const box = findChatContainer();
+    if (!box || !text) return;
+    const isUser = role === "user";
+    const nameInp = document.querySelector('#companionName, #companionNameInput, input[placeholder*="Name"]');
+    const label = isUser ? "You" : ((nameInp && nameInp.value.trim()) || "jon");
+    const ts = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+    const card = document.createElement("div");
+    card.style.cssText =
+      "margin:8px 0;padding:10px 14px;border-radius:10px;" +
+      "border-left:3px solid " + (isUser ? "#3b82f6" : "#7fff00") + ";" +
+      "background:#0d1117;color:#e6edf3;font-size:14px;";
+    card.innerHTML =
+      `<div style="font-size:11px;color:#8b949e;margin-bottom:4px;"><strong>${label}</strong> · ${ts}</div>` +
+      `<div></div>`;
+    card.lastElementChild.textContent = text;
+    box.appendChild(card);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function connectVoiceTurnES() {
+    let es;
+    try {
+      es = new EventSource("/api/events");
+    } catch {
+      return;
+    }
+    es.addEventListener("voice_turn", (ev) => {
+      try {
+        const d = JSON.parse(ev.data || "{}");
+        if (d.user) appendVoiceBubble("user", d.user);
+        if (d.reply) appendVoiceBubble("assistant", d.reply);
+      } catch {}
+    });
+    es.onerror = () => {
+      try { es.close(); } catch {}
+      setTimeout(connectVoiceTurnES, 2500);
+    };
+  }
+
+  connectVoiceTurnES();
 })();
 </script>
 

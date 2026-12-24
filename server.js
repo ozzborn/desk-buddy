@@ -421,6 +421,36 @@ app.post("/api/transcribe", (req, res) => {
   });
 });
 
+async function buildChatContext(message) {
+  const conciseRule = "Reply in 1-2 concise sentences suitable for spoken audio.";
+  if (!buddyRuntimeState.internetAccess) {
+    return {
+      system: `${conciseRule} You are running strictly OFFLINE with no internet access. Never guess or fabricate current weather, live time, stock prices, news, or real-time facts; explicitly say you cannot check live data while offline.`,
+      extraContext: "",
+    };
+  }
+  const parts = [];
+  if (/\b(time|what time|clock)\b/i.test(message)) {
+    parts.push(`Local system time: ${new Date().toLocaleString("en-US", { timeZone: "America/New_York" })} EST`);
+  }
+  if (/\b(weather|forecast|temperature|storm|snow|rain)\b/i.test(message)) {
+    try {
+      const r = await fetch("https://wttr.in/Union+City+NJ?format=j1", { signal: AbortSignal.timeout(4000) });
+      if (r.ok) {
+        const j = await r.json();
+        const cur = j?.current_condition?.[0];
+        if (cur) {
+          parts.push(`Union City, NJ weather: ${cur.temp_F}F (feels like ${cur.FeelsLikeF}F), ${cur.weatherDesc?.[0]?.value || "unknown"}`);
+        }
+      }
+    } catch {}
+  }
+  return {
+    system: `${conciseRule} Internet access is ENABLED for this request. Use only the provided live context for current time or weather.`,
+    extraContext: parts.length ? `Live context:\n${parts.join("\n")}` : "",
+  };
+}
+
 app.post("/api/chat", async (req, res) => {
   const { message, model = "llama3.2", imageBase64, companionName } = req.body || {};
   if (!message || !message.trim()) {
@@ -543,6 +573,7 @@ app.get("/api/events", (req, res) => {
 });
 let buddyRuntimeState = {
   alwaysListening: false,
+  internetAccess: false,
   companionName: "call",
   speaking: false,
   idlePaused: false
@@ -553,6 +584,9 @@ app.get("/api/state", (req, res) => {
 });
 
 app.post("/api/listen-mode", (req, res) => {
+  if (typeof req.body?.internetAccess === "boolean") {
+    buddyRuntimeState.internetAccess = req.body.internetAccess;
+  }
   if (typeof req.body?.alwaysListening === "boolean") {
     buddyRuntimeState.alwaysListening = req.body.alwaysListening;
   }

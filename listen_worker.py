@@ -180,6 +180,11 @@ def main():
                                 print(f"[listen_worker] Reply: {reply!r}")
                                 if reply:
                                     requests.post(
+                                        f"{BACKEND_URL}/api/worker-event",
+                                        json={"event": "voice_turn", "data": {"user": text, "reply": reply}},
+                                        timeout=3,
+                                    )
+                                    requests.post(
                                         f"{BACKEND_URL}/api/speak",
                                         json={"text": reply},
                                         timeout=60,
