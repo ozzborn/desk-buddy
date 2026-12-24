@@ -14,3 +14,4 @@ tts/*.onnx
 # Runtime & local artifacts
 *.wav
 *.pyc
+*~
